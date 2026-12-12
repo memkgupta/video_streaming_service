@@ -11,6 +11,7 @@ import com.vsnt.asset_onboarding.services.MediaService;
 import com.vsnt.asset_onboarding.services.ModerationKVService;
 import com.vsnt.common_lib.dtos.events.media.blocked.MediaBlockedEvent;
 import com.vsnt.common_lib.dtos.events.media.blocked.MediaBlockedPayload;
+import com.vsnt.common_lib.dtos.events.media.blocked.MediaBlockReason;
 import com.vsnt.common_lib.enums.AssetType;
 import org.springframework.stereotype.Component;
 
@@ -42,18 +43,20 @@ public class LiveModerationUpdateHandler implements ModerationUpdateHandler{
         if(!media.isActive()) return;
         if(media.getStatus().equals(MediaStatus.BLOCKED))
         {
-
+            media.setBlockReason(MediaBlockReason.MODERATION);
+            media.setActive(false);
+            mediaService.save(media);
             mediaUpdateProducer.produceMessage(
                     new MediaBlockedEvent(
                             media.getId().toString(), Instant.now(), media.getOrgId(), MediaBlockedPayload.builder()
                             .assetId(update.getAssetId())
                             .assetType(AssetType.LIVE_VIDEO)
+                            .blockReason(MediaBlockReason.MODERATION)
                             .details(update.getModerationResult())
+                            .message("Media is blocked as it violated guidelines")
                             .build()
                     )
             );
-            media.setActive(false);
-            mediaService.save(media);
         }
 
 

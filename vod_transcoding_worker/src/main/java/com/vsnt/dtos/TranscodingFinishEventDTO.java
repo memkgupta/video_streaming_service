@@ -1,8 +1,11 @@
 package com.vsnt.dtos;
 
+import java.time.Instant;
+
 public class TranscodingFinishEventDTO {
     private String mediaId;
     private MediaType mediaType;
+    private Instant processingStartedAt;
 //    private boolean completed;
 //    private String message;
 //    private Timestamp finishedAt;
@@ -21,6 +24,14 @@ public class TranscodingFinishEventDTO {
 
     public void setMediaType(MediaType mediaType) {
         this.mediaType = mediaType;
+    }
+
+    public Instant getProcessingStartedAt() {
+        return processingStartedAt;
+    }
+
+    public void setProcessingStartedAt(Instant processingStartedAt) {
+        this.processingStartedAt = processingStartedAt;
     }
 //
 //    public Timestamp getFinishedAt() {

@@ -8,21 +8,22 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration
 public class AppConfig {
-    private final String JDBC_URL = System.getenv("DB_URL");
-    private final String DB_USERNAME =  System.getenv("DB_USERNAME");
-    private final String DB_PASSWORD =  System.getenv("DB_PASSWORD");
     @Bean
-    public HikariConfig hikariConfig() {
-    HikariConfig config = new HikariConfig();
-    config.setJdbcUrl(JDBC_URL);
-    config.setUsername(DB_USERNAME);
-    config.setPassword(DB_PASSWORD);
-    config.setMaximumPoolSize(10);
-    return config;
-}
-@Bean
-    public HikariDataSource hikariDataSource() {
-        return new  HikariDataSource(hikariConfig());
-}
+    public HikariConfig hikariConfig(
+            @Value("${spring.datasource.url}") String jdbcUrl,
+            @Value("${spring.datasource.username}") String username,
+            @Value("${spring.datasource.password}") String password) {
+        HikariConfig config = new HikariConfig();
+        config.setJdbcUrl(jdbcUrl);
+        config.setUsername(username);
+        config.setPassword(password);
+        config.setMaximumPoolSize(10);
+        return config;
+    }
+
+    @Bean
+    public HikariDataSource hikariDataSource(HikariConfig hikariConfig) {
+        return new HikariDataSource(hikariConfig);
+    }
 
 }

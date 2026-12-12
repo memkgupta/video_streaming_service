@@ -52,17 +52,46 @@ public class RabbitMQConfig {
         return QueueBuilder.durable(RabbitMQConstants.WEBHOOK_DLQ).build();
     }
     @Bean
-    public Binding webhookBinding(@Qualifier("notificationExchange") DirectExchange exchange, Queue webhookQueue) {
+    public Queue emailOtpQueue() {
+        return QueueBuilder.durable(RabbitMQConstants.EMAIL_OTP_QUEUE)
+                .withArguments(Map.of(
+                        "x-dead-letter-exchange", RabbitMQConstants.DLX_EXCHANGE,
+                        "x-dead-letter-routing-key", RabbitMQConstants.EMAIL_OTP_DLQ
+                ))
+                .build();
+    }
+    @Bean
+    public Queue emailOtpDLQ() {
+        return QueueBuilder.durable(RabbitMQConstants.EMAIL_OTP_DLQ).build();
+    }
+    @Bean
+    public Binding webhookBinding(@Qualifier("notificationExchange") DirectExchange exchange,
+                                  @Qualifier("webhookQueue") Queue webhookQueue) {
         return BindingBuilder
                 .bind(webhookQueue)
                 .to(exchange)
-                .with("notifications.webhook");
+                .with(RabbitMQConstants.WEBHOOK_ROUTING_KEY);
     }
     @Bean
-    public Binding dlqBinding(DirectExchange dlxExchange, Queue webhookDLQ) {
+    public Binding dlqBinding(@Qualifier("dlxExchange") DirectExchange dlxExchange,
+                              @Qualifier("webhookDLQ") Queue webhookDLQ) {
         return BindingBuilder
                 .bind(webhookDLQ)
                 .to(dlxExchange)
                 .with(RabbitMQConstants.WEBHOOK_DLQ);
+    }
+    @Bean
+    public Binding emailOtpBinding(@Qualifier("notificationExchange") DirectExchange exchange,
+                                   @Qualifier("emailOtpQueue") Queue queue) {
+        return BindingBuilder.bind(queue)
+                .to(exchange)
+                .with(RabbitMQConstants.EMAIL_OTP_ROUTING_KEY);
+    }
+    @Bean
+    public Binding emailOtpDLQBinding(@Qualifier("dlxExchange") DirectExchange exchange,
+                                      @Qualifier("emailOtpDLQ") Queue queue) {
+        return BindingBuilder.bind(queue)
+                .to(exchange)
+                .with(RabbitMQConstants.EMAIL_OTP_DLQ);
     }
 }

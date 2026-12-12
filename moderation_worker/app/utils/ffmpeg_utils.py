@@ -24,14 +24,14 @@ def extract_chunk( video_url: str, start: float, end: float) -> str:
 
         return output_path
 
-def extract_frames(chunk_path, frames_dir):
+def extract_frames(chunk_path, frames_dir, fps: int = 1):
     os.makedirs(frames_dir, exist_ok=True)
 
     cmd = [
         "ffmpeg",
         "-loglevel", "quiet",
         "-i", chunk_path,
-        "-vf", "fps=1",
+        "-vf", f"fps={fps}",
         f"{frames_dir}/frame_%04d.jpg"
     ]
 

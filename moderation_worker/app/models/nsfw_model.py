@@ -1,51 +1,32 @@
 import os
 import shutil
-import tempfile
-import subprocess
 from typing import List
+
 from nudenet import NudeDetector
-import torch
-import torchvision.transforms as transforms
-from PIL import Image
+
 from utils.frame_extractor import FrameExtractor
-
-# ───────────────────────────────────────────────────────────────
-# 🔧 Frame Extraction
-# ───────────────────────────────────────────────────────────────
-
-
 
 
 class NSFWModel:
+    # NudeDetector returns 18 classes, but most of them describe ordinary
+    # people: *_COVERED, FACE_FEMALE / FACE_MALE, BELLY_*, FEET_*, ARMPITS_*.
+    # Only *explicit* labels may raise the NSFW score. Including the safe
+    # labels made any frame containing a face score ~0.9 and get rejected.
     NSFW_LABELS = {
-          "FEMALE_GENITALIA_COVERED",
-    "FACE_FEMALE",
-    "BUTTOCKS_EXPOSED",
-    "FEMALE_BREAST_EXPOSED",
-    "FEMALE_GENITALIA_EXPOSED",
-    "MALE_BREAST_EXPOSED",
-    "ANUS_EXPOSED",
-    "FEET_EXPOSED",
-    "BELLY_COVERED",
-    "FEET_COVERED",
-    "ARMPITS_COVERED",
-    "ARMPITS_EXPOSED",
-    "FACE_MALE",
-    "BELLY_EXPOSED",
-    "MALE_GENITALIA_EXPOSED",
-    "ANUS_COVERED",
-    "FEMALE_BREAST_COVERED",
-    "BUTTOCKS_COVERED",
+        "FEMALE_GENITALIA_EXPOSED",
+        "MALE_GENITALIA_EXPOSED",
+        "ANUS_EXPOSED",
+        "FEMALE_BREAST_EXPOSED",
+        "BUTTOCKS_EXPOSED",
     }
-     
+
     def __init__(self, device: str = "cpu", fps: int = 3):
-        
         self.device = device
         self.frame_extractor = FrameExtractor(fps=fps)
         self.detector = NudeDetector()
 
     def predict(self, video_path: str) -> float:
-        frames = []
+        frames: List[str] = []
 
         try:
             frames = self.frame_extractor.extract_frames(video_path)
@@ -53,24 +34,22 @@ class NSFWModel:
             if not frames:
                 return 0.0
 
-            scores = []
+            max_score = 0.0
 
             for frame in frames:
                 detections = self.detector.detect(frame)
 
-                frame_score = 0.0
-
                 for obj in detections:
-                  if obj["class"] in self.NSFW_LABELS:
-                     frame_score = max(frame_score, obj["score"])
+                    if obj["class"] not in self.NSFW_LABELS:
+                        continue
 
-                scores.append(frame_score)
+                    max_score = max(max_score, float(obj["score"]))
 
                 # 🔥 Early exit
-                if frame_score > 0.95:
-                    return frame_score
+                if max_score > 0.95:
+                    return max_score
 
-            return max(scores) if scores else 0.0
+            return max_score
 
         finally:
             self._cleanup(frames)
@@ -82,12 +61,4 @@ class NSFWModel:
         temp_dir = os.path.dirname(frames[0])
 
         if os.path.exists(temp_dir):
-            shutil.rmtree(temp_dir)
-  
-        if not frames:
-            return
-
-        temp_dir = os.path.dirname(frames[0])
-
-        if os.path.exists(temp_dir):
-            shutil.rmtree(temp_dir)
+            shutil.rmtree(temp_dir, ignore_errors=True)

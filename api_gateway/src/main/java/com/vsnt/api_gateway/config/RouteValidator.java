@@ -15,11 +15,14 @@ public class RouteValidator {
             "/api/user/v3/api-docs",
 
             "/api/asset_onboarding/v3/api-docs",
+            "/api/admin/v3/api-docs",
             "/api/asset_onboarding/v1/live",
             "/api/asset_onboarding/v1/file",
 
             "/api/user/v1/auth/register",
             "/api/user/v1/auth/login",
+            "/api/user/v1/auth/verify-email",
+            "/api/user/v1/auth/resend-otp",
             "/api/user/v1/token/refresh-token"
 //            "/api/asset_onboarding/v1/watch"
     );

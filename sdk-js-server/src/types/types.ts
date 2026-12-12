@@ -31,6 +31,9 @@ export interface Media{
  
   status: MediaStatus
   pushKey: string
+  captionsUrl?: string
+  captionsSrtUrl?: string
+  captionsLanguage?: string
 }
 export interface PageResponse<T> {
   data: T[]
@@ -57,4 +60,26 @@ export interface FileUploadStartResponse {
 export interface MediaAccessTokens{
     access_token:string,
     refresh_token:string
+}
+
+export type PlaybackTelemetryEventType = "START" | "PROGRESS" | "PAUSE" | "END"
+
+export type PlaybackDeviceClass = "mobile" | "desktop" | "tv" | "tablet" | "other"
+
+/** A player observation sent with the delivery token. Tenant and media IDs are resolved server-side. */
+export interface PlaybackTelemetryEvent {
+  eventId: string
+  sessionId: string
+  sequence: number
+  eventType: PlaybackTelemetryEventType
+  occurredAt: string
+  positionSeconds: number
+  playing: boolean
+  deviceClass?: PlaybackDeviceClass
+  rendition?: string
+  throughputBps?: number | null
+}
+
+export interface PlaybackTelemetryResponse {
+  status: "queued"
 }

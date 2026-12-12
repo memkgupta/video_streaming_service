@@ -6,6 +6,7 @@ import com.vsnt.asset_onboarding.dtos.TranscodingSegmentUpdateDTO;
 import com.vsnt.asset_onboarding.dtos.media.events.TranscodingFinishEventDTO;
 import com.vsnt.asset_onboarding.dtos.media.request.GroupCreateRequestDTO;
 import com.vsnt.asset_onboarding.dtos.media.request.GroupMemberCreateRequestDTO;
+import com.vsnt.common_lib.dtos.events.transcription.TranscriptionCompletedEvent;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.springframework.context.annotation.Bean;
@@ -123,6 +124,20 @@ public class KafkaConsumerConfig {
 
         return factory;
     }
+    @Bean
+    public ConcurrentKafkaListenerContainerFactory<String, TranscriptionCompletedEvent>
+    transcriptionCompletedFactory() {
+
+        ConcurrentKafkaListenerContainerFactory<String, TranscriptionCompletedEvent> factory =
+                new ConcurrentKafkaListenerContainerFactory<>();
+
+        factory.setConsumerFactory(
+                consumerFactory(TranscriptionCompletedEvent.class, "transcription-completed-consumer")
+        );
+
+        return factory;
+    }
+
     @Bean
     public ConcurrentKafkaListenerContainerFactory<String, GroupCreateRequestDTO>
     groupCreateFactory() {

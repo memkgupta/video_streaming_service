@@ -9,10 +9,21 @@ public class Secrets {
     public static final String PRIVATE_KEY_PATH =
             System.getenv("PRIVATE_KEY_PATH");
     public static final String CDN_RESOURCE_URL =
-            System.getenv("CDN_RESOURCE_URL");
+            System.getenv("CDN_BASE_URL");
 
     public static final String AWS_SECURE_BUCKET =
-    System.getenv("AWS_SECURE_BUCKET");
-    public static final String KAFKA_BOOTSTRAP_SERVERS =System.getenv("KAFKA_BOOTSTRAP_SERVERS");
-//            System.getenv("KAFKA_URL");
+    getEnvOrDefault("AWS_TRANSCODED_BUCKET", System.getenv("AWS_SECURE_BUCKET"));
+    public static final String KAFKA_BOOTSTRAP_SERVERS =
+            getEnvOrDefault("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092");
+
+    /**
+     * Docker Compose sets KAFKA_BOOTSTRAP_SERVERS=kafka:29092 (internal listener),
+     * so containers use the service name. When running locally from an IDE the
+     * variable is normally unset, so fall back to the broker exposed on the host
+     * (docker-compose maps Kafka's external listener to localhost:9092).
+     */
+    private static String getEnvOrDefault(String name, String defaultValue) {
+        String value = System.getenv(name);
+        return (value == null || value.isBlank()) ? defaultValue : value;
+    }
 }

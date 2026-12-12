@@ -12,15 +12,18 @@ import com.vsnt.asset_onboarding.exceptions.InvalidStateException;
 import com.vsnt.asset_onboarding.listeners.AssetUploadFinishListener;
 import com.vsnt.asset_onboarding.repositories.AssetRepository;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.sql.Timestamp;
 import java.util.Map;
-import java.util.UUID;
 
 @Service
 
 public class UploadService {
+    private static final Logger log = LoggerFactory.getLogger(UploadService.class);
+
     private final S3Service s3Service;
     private final AssetRepository assetRepository;
     private final AssetService assetService;
@@ -37,32 +40,6 @@ public class UploadService {
         this.mediaService = mediaService;
     }
 
-    public FileUploadStartResponse startUpload(FileMetaData obj,String userId)
-    {
-        String fileName = obj.getFileName();
-        String fileUploadId = UUID.randomUUID().toString();
-        String key = "uploads/"+fileName.split("\\.")[0]+"/"+fileUploadId+".mp4";
-        String uploadId = s3Service.startMultiPartUpload(key);
-        Asset upload = new Asset();
-        upload.setFileUploadId(fileUploadId);
-        upload.setFileName(fileName);
-        upload.setChunksUploaded(0);
-        upload.setUploadStatus(UploadStatus.INITIATED);
-        upload.setUploadId(uploadId);
-        upload.setStartTime(new Timestamp(System.currentTimeMillis()));
-        upload.setMediaId(UUID.fromString(obj.getMediaId()));
-        upload.setKey(key);
-        upload.setFileSize(obj.getFileSize());
-        upload.setFileType(obj.getFileType());
-        assetRepository.save(upload);
-
-
-      FileUploadStartResponse res = new FileUploadStartResponse();
-      res.setKey(key);
-      res.setAssetId(upload.getId().toString());
-      res.setUploadId(uploadId);
-return res;
-    }
     public String uploadChunk(String uploadId,Long assetId,int partNumber)
     {
 
@@ -74,13 +51,17 @@ return res;
         Media media = mediaService.getMedia(upload.getMediaId());
         if(media == null || !media.isActive())
         {
+            log.warn("Rejecting chunk {} for asset {}: media {} is missing or inactive",
+                    partNumber, assetId, upload.getMediaId());
             throw new  BadRequestException("Invalid media id");
         }
 
 
         if(!upload.getUploadStatus().equals(UploadStatus.INITIATED) ){
+            log.warn("Rejecting chunk {} for asset {}: upload status is {}", partNumber, assetId, upload.getUploadStatus());
             throw new InvalidStateException("Not started" , "upload chunk");
         }
+        log.debug("Issuing presigned URL for asset {} chunk {} (uploadId={})", assetId, partNumber, uploadId);
         return s3Service.getPreSignedURLForMultipartUploadChunk(uploadId,partNumber,upload.getKey());
     }
     public void finishUpload(String uploadId, Long assetId, String key, Map<Integer,String> etagMap, String userId) {
@@ -88,11 +69,15 @@ return res;
         if(upload==null){
             throw new EntityNotFoundException("Asset", assetId.toString());
         }
+        int parts = etagMap == null ? 0 : etagMap.size();
         upload.setUploadStatus(UploadStatus.COMPLETED);
         upload.setEndTime(new Timestamp(System.currentTimeMillis()));
-        upload.setChunksUploaded(etagMap.size());
+        upload.setChunksUploaded(parts);
         assetRepository.save(upload);
+        log.info("Finalizing multipart upload for asset {} (uploadId={}, key={}, parts={})",
+                assetId, uploadId, key, parts);
         s3Service.completeMultipartUpload(uploadId,etagMap,key);
+        log.info("Multipart upload completed for asset {} (media {})", assetId, upload.getMediaId());
         uploadFinishListener.listen(upload);
 
     }
@@ -104,6 +89,7 @@ return res;
             throw new EntityNotFoundException("Asset", assetId.toString());
         }
             if(!upload.getUploadStatus().equals(UploadStatus.UPLOADING)){
+                log.warn("Rejecting pause for asset {}: upload status is {}", assetId, upload.getUploadStatus());
                 throw new BadRequestException("Bad request");
             }
             upload.setUploadStatus(UploadStatus.PAUSED);
@@ -115,6 +101,7 @@ return res;
            }
             upload.setChunksUploaded(upload.getChunksUploaded()+etagMap.size());
             assetRepository.save(upload);
+            log.info("Paused upload for asset {} at {} chunks (user {})", assetId, upload.getChunksUploaded(), userId);
             return true;
 
 
@@ -129,12 +116,15 @@ return res;
                 throw new EntityNotFoundException("Asset", assetId.toString());
             }
             if(!upload.getUploadStatus().equals(UploadStatus.PAUSED)){
+                log.warn("Rejecting resume for asset {}: upload status is {}", assetId, upload.getUploadStatus());
                 throw new BadRequestException("Bad request");
             }
             upload.setUploadStatus(UploadStatus.UPLOADING);
 
 
             assetRepository.save(upload);
+            log.info("Resumed upload for asset {} (user {}, {} chunks already uploaded)",
+                    assetId, userId, upload.getChunksUploaded());
             return true;
         }
 

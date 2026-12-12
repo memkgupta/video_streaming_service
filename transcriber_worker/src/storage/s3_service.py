@@ -1,11 +1,14 @@
 import boto3
 import json
 import logging
+import re
 import urllib.request
 import shutil
 from urllib.parse import urlparse
 
 logger = logging.getLogger("transcriber_worker.s3_service")
+
+_CHUNK_KEY_PATTERN = re.compile(r"chunk_(\d+)\.json$")
 
 
 class S3Service:
@@ -112,3 +115,20 @@ class S3Service:
             for obj in page.get('Contents', []):
                 keys.append(obj['Key'])
         return keys
+
+    def list_chunk_transcript_keys(self, bucket: str, asset_id: str) -> list[str]:
+        """Return ``transcripts/{asset_id}/chunk_N.json`` keys in chunk order."""
+        prefix = f"transcripts/{asset_id}/chunk_"
+        keys = [
+            key for key in self.list_keys_with_prefix(bucket, prefix)
+            if _CHUNK_KEY_PATTERN.search(key)
+        ]
+        keys.sort(key=lambda key: int(_CHUNK_KEY_PATTERN.search(key).group(1)))
+        return keys
+
+    def list_chunk_transcripts(self, bucket: str, asset_id: str) -> list[dict]:
+        """Read all chunk transcripts for an asset, ordered by chunk number."""
+        return [
+            self.read_json(bucket, key)
+            for key in self.list_chunk_transcript_keys(bucket, asset_id)
+        ]

@@ -85,7 +85,7 @@ public class VideoTranscoder {
         return CompletableFuture
                 .allOf(futures.toArray(new CompletableFuture[0]))
                 .thenApply(v -> futures.stream()
-                        .anyMatch(sf->sf.getNow(false))
+                        .allMatch(sf -> sf.getNow(false))
                 );
     }
 

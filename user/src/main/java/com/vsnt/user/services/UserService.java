@@ -36,7 +36,9 @@ public class UserService {
         {
             return null;
         }
+        boolean emailVerified = user.isEmailVerified();
         user = ObjectUpdater.update(user, updateDTO);
+        user.setEmailVerified(emailVerified);
         user = userRepository.save(user);
         return user;
     }

@@ -30,6 +30,9 @@ interface Media {
     accessibility: MediaAccessibility;
     status: MediaStatus;
     pushKey: string;
+    captionsUrl?: string;
+    captionsSrtUrl?: string;
+    captionsLanguage?: string;
 }
 interface PageResponse<T> {
     data: T[];
@@ -57,11 +60,32 @@ interface MediaAccessTokens {
     access_token: string;
     refresh_token: string;
 }
+type PlaybackTelemetryEventType = "START" | "PROGRESS" | "PAUSE" | "END";
+type PlaybackDeviceClass = "mobile" | "desktop" | "tv" | "tablet" | "other";
+/** A player observation sent with the delivery token. Tenant and media IDs are resolved server-side. */
+interface PlaybackTelemetryEvent {
+    eventId: string;
+    sessionId: string;
+    sequence: number;
+    eventType: PlaybackTelemetryEventType;
+    occurredAt: string;
+    positionSeconds: number;
+    playing: boolean;
+    deviceClass?: PlaybackDeviceClass;
+    rendition?: string;
+    throughputBps?: number | null;
+}
+interface PlaybackTelemetryResponse {
+    status: "queued";
+}
 
 declare class StreamOpsClient {
     private httpClient;
+    private playbackTelemetryClient;
     constructor(access_key: string, access_secret: string, clientConfig?: {
-        baseUrl: string;
+        baseUrl?: string;
+        playbackTelemetryEndpoint?: string;
+        timeout?: number;
     });
     createMedia(request: MediaCreateRequest): Promise<Media>;
     deleteMedia(request: string): Promise<void>;
@@ -69,6 +93,8 @@ declare class StreamOpsClient {
     updateThumbnail(mediaId: string, fileMetadata: FileMetaData): Promise<string>;
     startVideoUpload(mediaId: string, fileMetadata: FileMetaData): Promise<FileUploadStartResponse>;
     generateTokens(mediaId: string, userId: string): Promise<MediaAccessTokens>;
+    /** Submit one player observation. The delivery token is sent only in X-ACCESS-TOKEN. */
+    recordPlaybackTelemetry(deliveryToken: string, event: PlaybackTelemetryEvent): Promise<PlaybackTelemetryResponse>;
 }
 
 declare class SdkError extends Error {
@@ -77,4 +103,4 @@ declare class SdkError extends Error {
     constructor(message: string, statusCode: number, body: unknown);
 }
 
-export { type FileMetaData, type FileUploadStartResponse, type Media, type MediaAccessTokens, MediaAccessibility, type MediaCreateRequest, MediaStatus, MediaType, type PageResponse, SdkError, StreamOpsClient };
+export { type FileMetaData, type FileUploadStartResponse, type Media, type MediaAccessTokens, MediaAccessibility, type MediaCreateRequest, MediaStatus, MediaType, type PageResponse, type PlaybackDeviceClass, type PlaybackTelemetryEvent, type PlaybackTelemetryEventType, type PlaybackTelemetryResponse, SdkError, StreamOpsClient };

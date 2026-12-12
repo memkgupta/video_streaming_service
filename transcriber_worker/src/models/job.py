@@ -9,8 +9,17 @@ class TranscriptionJob(BaseModel):
     )
     asset_id: str
     media_id: str
-    chunk_url: str
+    org_id: str
     chunk_number: int
-    start_time: float
-    end_time: float
-   
+
+    # Chunk jobs only
+    chunk_url: str | None = None
+    start_time: float = 0.0
+    end_time: float = 0.0
+
+    # Finalize jobs only
+    finalize_job: bool = False
+    total_chunks: int = 0
+    srt_upload_url: str | None = None
+    vtt_upload_url: str | None = None
+    playlist_upload_url: str | None = None

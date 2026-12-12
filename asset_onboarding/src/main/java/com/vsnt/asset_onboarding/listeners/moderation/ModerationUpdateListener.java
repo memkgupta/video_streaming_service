@@ -8,6 +8,8 @@ import com.vsnt.asset_onboarding.entities.Media;
 import com.vsnt.asset_onboarding.listeners.moderation.actions.ModerationActionFactory;
 import com.vsnt.asset_onboarding.services.MediaService;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -17,6 +19,8 @@ import java.util.concurrent.Executor;
 
 @Component
 public class ModerationUpdateListener implements MessageListener<ModerationUpdateDTO> {
+    private static final Logger log = LoggerFactory.getLogger(ModerationUpdateListener.class);
+
     private final ModerationUpdateHandlerFactory moderationUpdateHandlerFactory;
     private final MediaService mediaService;
     private final ModerationActionFactory moderationActionFactory;
@@ -30,22 +34,35 @@ public class ModerationUpdateListener implements MessageListener<ModerationUpdat
     @Override
     public void onMessage(ModerationUpdateDTO message) {
 
-        Media media = mediaService.getMedia(UUID.fromString(message.getJobId()));
+        UUID mediaId;
+        try {
+            mediaId = UUID.fromString(message.getJobId());
+        } catch (IllegalArgumentException e) {
+            log.error("Ignoring moderation update with invalid media id {} for asset {}",
+                    message.getJobId(), message.getAssetId(), e);
+            return;
+        }
+        Media media = mediaService.getMedia(mediaId);
         if(media == null || !media.isActive() ){
-            System.out.println("Media Not Found");
+            log.warn("Ignoring moderation update for inactive or missing media {} (asset {})",
+                    mediaId, message.getAssetId());
             return;
         }
         if(List.of(MediaStatus.BLOCKED , MediaStatus.ENDED , MediaStatus.FAILED).stream().anyMatch(s->s.equals(media.getStatus())))
         {
+            log.info("Ignoring moderation update for media {} because it is already {}", mediaId, media.getStatus());
             return;
         }
+        log.info("Applying {} moderation result to media {} (asset {})",
+                message.getModerationStatus(), mediaId, message.getAssetId());
                 MediaStatus updatedStatus =  moderationActionFactory
                 .getModerationAction(message.getModerationStatus())
                 .act(message,media);
                 media.setStatus(updatedStatus);
-               moderationUpdateHandlerFactory
-               .getModerationUpdateHandler(media.getMediaType())
-                .handle(message, media);
+                moderationUpdateHandlerFactory
+                .getModerationUpdateHandler(media.getMediaType())
+                 .handle(message, media);
+
 
 
 

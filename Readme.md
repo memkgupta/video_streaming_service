@@ -15,6 +15,13 @@ You may encounter bugs or incomplete edge-case handling.
 
 ## 🧠 Architecture & Design
 
+In-repository diagrams are available at:
+
+- [docs/architecture.md](docs/architecture.md) for the overall system
+- [docs/vod-flow.md](docs/vod-flow.md) for the non-live VOD pipeline
+- [docs/live-flow.md](docs/live-flow.md) for the live pipeline from streamer and viewer perspectives
+- [plans/to-fix.md](plans/to-fix.md) for the prioritized known issues and fix order
+
 For a detailed breakdown of the system design and architecture, check out this article:
 
 👉 https://mkguptaweb.hashnode.dev/designing-a-video-processing-pipeline
@@ -40,6 +47,24 @@ docker-compose up -d --build
 2. Create an Organization
 3. Generate Access Key and Secret
 4. Use these credentials to authenticate API requests
+
+### JWT secrets
+
+`user`, `asset-onboarding`, and `api-gateway` use two independent JWT signing keys:
+
+- `JWT_USER_SECRET` — shared by `user` (signs) and `api-gateway` (verifies)
+- `JWT_DELIVERY_SECRET` — shared by `asset-onboarding` (signs) and `api-gateway` (verifies)
+
+Generate a fresh value for each (48 bytes, Base64):
+
+```bash
+openssl rand -base64 48
+```
+
+Set both in `.env` before starting the stack (see `.env.example`). All three services
+fail fast at startup if their required secret is missing or invalid. The old key that
+was previously committed to this repository is compromised and must never be reused.
+Rotating the secrets invalidates all existing user sessions and delivery tokens.
 
 ## 🧪 Demo Application
 A sample frontend integration (Next.js) is available here:

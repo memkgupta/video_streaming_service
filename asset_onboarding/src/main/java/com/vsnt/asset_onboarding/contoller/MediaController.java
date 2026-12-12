@@ -7,7 +7,9 @@ import com.vsnt.asset_onboarding.dtos.media.request.MediaCreateRequestDTO;
 import com.vsnt.asset_onboarding.dtos.media.response.MediaDTO;
 import com.vsnt.asset_onboarding.entities.Asset;
 import com.vsnt.asset_onboarding.entities.Media;
+import com.vsnt.asset_onboarding.entities.enums.MediaStatus;
 import com.vsnt.asset_onboarding.exceptions.EntityNotFoundException;
+import com.vsnt.asset_onboarding.exceptions.MediaBlockedException;
 import com.vsnt.asset_onboarding.mapper.MediaMapper;
 import com.vsnt.asset_onboarding.services.AssetService;
 import com.vsnt.asset_onboarding.services.AuthorisationService;
@@ -20,6 +22,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.repository.query.Param;
@@ -44,6 +48,8 @@ import java.util.UUID;
                \s"""
 )
 public class MediaController {
+    private static final Logger log = LoggerFactory.getLogger(MediaController.class);
+
     private final MediaService mediaService;
     private final MediaMapper mediaMapper;
     private final AssetService assetService;
@@ -74,7 +80,11 @@ public class MediaController {
     @PostMapping
     public ResponseEntity<MediaDTO> createMedia(@RequestBody MediaCreateRequestDTO request , @RequestHeader("X-Org-Id") String orgId)
     {
+        log.info("Creating media for org {} (type={}, moderation={})",
+                orgId, request.getMediaType(), request.isModeration());
         Media media = mediaService.createMedia(request,orgId);
+        log.info("Created media {} for org {} (type={}, moderation={})",
+                media.getId(), orgId, media.getMediaType(), media.isModerationEnabled());
         MediaDTO dto = mediaMapper.toMediaDTO(media);
         return ResponseEntity.ok(dto);
     }
@@ -91,7 +101,9 @@ public class MediaController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteMedia(@PathVariable UUID id)
     {
+        log.info("Request to delete media {}", id);
         mediaService.deleteMedia(id);
+        log.info("Media {} is now inactive", id);
         return ResponseEntity.noContent().build();
     }
     @Operation(
@@ -107,6 +119,15 @@ public class MediaController {
     public ResponseEntity<MediaDTO> getMedia(@PathVariable UUID id)
     {
         Media media = mediaService.getMedia(id);
+        if(media == null)
+        {
+            throw new EntityNotFoundException("Media", id.toString());
+        }
+        if(media.getStatus() == MediaStatus.BLOCKED)
+        {
+            log.warn("Refusing to fetch blocked media {}", id);
+            throw new MediaBlockedException(id.toString());
+        }
         MediaDTO dto = mediaMapper.toMediaDTO(media);
         return ResponseEntity.ok(dto);
     }
@@ -165,6 +186,7 @@ public class MediaController {
         isMediaActive(id, media);
         Asset asset = assetService.createAsset(media ,thumbnailAssetCreation,metaData);
     String preSignedURL = s3Service.startSingleUpload(asset.getKey(),asset.getFileType());
+    log.info("Thumbnail upload prepared for media {} (asset {}, key={})", id, asset.getId(), asset.getKey());
     return ResponseEntity.ok(Map.of("preSignedURL",preSignedURL));
     }
     @Operation(
@@ -180,6 +202,8 @@ public class MediaController {
             @PathVariable UUID id, @RequestBody FileMetaData metaData
     )
     {
+        log.info("Starting video upload for media {}: file={}, sizeBytes={}, contentType={}",
+                id, metaData.getFileName(), metaData.getFileSize(), metaData.getFileType());
         Media media = mediaService.getMedia(id);
         isMediaActive(id, media);
         Asset asset = assetService.createAsset(media ,staticVideoAssetCreation,metaData);
@@ -188,6 +212,8 @@ public class MediaController {
         res.setPushKey(media.getPushKey().getKey());
         res.setUploadId(asset.getUploadId());
         res.setAssetId(asset.getId().toString());
+        log.info("Video upload started for media {}: assetId={}, uploadId={}, key={}",
+                id, asset.getId(), asset.getUploadId(), asset.getKey());
         return ResponseEntity.ok(res);
     }
     @Operation(
@@ -205,13 +231,14 @@ public class MediaController {
         Media media = mediaService.getMedia(id);
         isMediaActive(id, media);
         String[] tokens = deliverySecurityConfig.generateTokens(userId,media.getVideoAsset().getId().toString());
-        System.out.println("Generated tokens for "+media.getId()+" "+media.getVideoAsset().getId().toString());
+        log.debug("Generated delivery tokens for media {} (asset {})", media.getId(), media.getVideoAsset().getId());
         return ResponseEntity.ok(Map.of("access_token",tokens[0],"refresh_token",tokens[1]));
     }
 
     private static void isMediaActive(UUID id, Media media) {
         if(media == null || !media.isActive())
         {
+            log.warn("Media {} does not exist or is inactive", id);
             throw new EntityNotFoundException("Media", id.toString());
         }
     }

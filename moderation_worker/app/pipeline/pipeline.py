@@ -13,6 +13,14 @@ from models.moderation import DefaultModerationModels
 from dtos.dtos import ModerationResult  , ContentType , ModerationStatus , ModerationFlag ,ModerationCategory
 
 class ResultAggregator:
+    # A category score above this is worth a human look (FLAGGED).
+    FLAG_THRESHOLD = 0.6
+    # A single very strong hit (explicit frame / clear slur) rejects outright.
+    REJECT_THRESHOLD = 0.85
+    # Otherwise reject only when the violation is persistent across the
+    # timeline: at least this share of chunks must be at/above this score.
+    PERSISTENT_REJECT_SCORE = 0.7
+    PERSISTENT_REJECT_RATIO = 0.2
 
     def aggregate(
         self,
@@ -62,13 +70,13 @@ class ResultAggregator:
 
         flags: list[ModerationFlag] = []
 
-        if max_nsfw > 0.6:
+        if max_nsfw > self.FLAG_THRESHOLD:
             flags.append(ModerationFlag(category=ModerationCategory.NSFW,score=max_nsfw))
 
-        if max_violence > 0.6:
+        if max_violence > self.FLAG_THRESHOLD:
             flags.append(ModerationFlag(category=ModerationCategory.VIOLENCE,score=max_violence))
 
-        if max_hate > 0.6:
+        if max_hate > self.FLAG_THRESHOLD:
             flags.append(ModerationFlag(category=ModerationCategory.HATE,score=max_hate))
 
 
@@ -78,8 +86,20 @@ class ResultAggregator:
             max_hate
         )
 
+        # Do not let one isolated borderline frame reject a whole video.
+        # Reject on either a very strong single hit or a persistent signal
+        # spread over several chunks (never a single borderline chunk).
+        serious_chunks = sum(
+            1
+            for r in results
+            if max(r.nsfw_score, r.violence_score, r.hate_score) >= self.PERSISTENT_REJECT_SCORE
+        )
+        serious_ratio = serious_chunks / total_chunks
+        is_persistent = (
+            serious_chunks >= max(2, int(total_chunks * self.PERSISTENT_REJECT_RATIO))
+        )
 
-        if overall_score > 0.7:
+        if overall_score >= self.REJECT_THRESHOLD or is_persistent:
             status = ModerationStatus.REJECTED
         elif flags:
             status = ModerationStatus.FLAGGED
@@ -106,6 +126,8 @@ class ResultAggregator:
                 "avg_nsfw": avg_nsfw,
                 "avg_violence": avg_violence,
                 "avg_hate": avg_hate,
+                "serious_chunks": serious_chunks,
+                "serious_ratio": serious_ratio,
                 **(metadata or {})
             },
             completed_at=datetime.now(timezone.utc),

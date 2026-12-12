@@ -4,6 +4,7 @@ import com.vsnt.user.entities.Token;
 import com.vsnt.user.entities.User;
 import com.vsnt.user.exceptions.BadRequestException;
 import com.vsnt.user.repositories.TokenRepository;
+import io.jsonwebtoken.JwtException;
 import org.springframework.stereotype.Service;
 
 import java.sql.Date;
@@ -27,16 +28,27 @@ public class TokenService {
            throw new BadRequestException("Token not found");
        }
        if(t.getExpires().before(new Date(Instant.now().toEpochMilli()))){
-           throw new BadRequestException("Token is expired");
-       }
+             throw new BadRequestException("Token is expired");
+         }
+         if (!t.getUser().isEmailVerified()) {
+             throw new BadRequestException("Please verify your email before signing in");
+         }
 
-           return jwtService.generateToken(t.getUser().getId());
+        try {
+            if (!jwtService.isRefreshToken(token) || jwtService.isTokenExpired(token)) {
+                throw new BadRequestException("Token is invalid");
+            }
+        } catch (JwtException e) {
+            throw new BadRequestException("Token is invalid");
+        }
+
+            return jwtService.generateToken(t.getUser().getId());
 
 
     }
 
     public String generateToken(User user) {
-        String token = jwtService.generateToken(user.getId());
+        String token = jwtService.generateRefreshToken(user.getId());
         Token t= new Token();
         t.setUser(user);
         t.setToken(token);

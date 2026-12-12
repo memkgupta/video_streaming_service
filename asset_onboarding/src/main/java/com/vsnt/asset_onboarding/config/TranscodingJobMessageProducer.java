@@ -2,10 +2,13 @@ package com.vsnt.asset_onboarding.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.vsnt.asset_onboarding.dtos.TranscodingJob;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Service;
 @Service
 public class TranscodingJobMessageProducer {
+    private static final Logger log = LoggerFactory.getLogger(TranscodingJobMessageProducer.class);
 
     private final RabbitTemplate rabbitTemplate;
     private final ObjectMapper objectMapper;
@@ -21,18 +24,19 @@ public class TranscodingJobMessageProducer {
     public void sendMessage(TranscodingJob job) {
 
         try {
-            System.out.println(job);
             String message =
                     objectMapper.writeValueAsString(job);
-            System.out.println(message);
             rabbitTemplate.convertAndSend(
                     RabbitMQConfig.QUEUE_NAME,
                     message
             );
+            log.info("Sent transcoding job for media {} (asset {}) to queue {}",
+                    job.getJobId(), job.getAssetId(), RabbitMQConfig.QUEUE_NAME);
 
         } catch (Exception e) {
 
-            // never use printStackTrace in production
+            log.error("Failed to send transcoding job for media {} (asset {}) to queue {}",
+                    job.getJobId(), job.getAssetId(), RabbitMQConfig.QUEUE_NAME, e);
             throw new RuntimeException(
                     "Failed to send transcoding job", e
             );

@@ -12,8 +12,10 @@ import com.vsnt.user.services.JWTService;
 import com.vsnt.user.services.UserService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
 
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -30,6 +32,22 @@ public class UserController {
         this.jwtService = jwtService;
 
 
+    }
+
+    @GetMapping("/me")
+    public ResponseEntity<UserDTO> getCurrentUser(HttpServletRequest request) {
+        String userId = request.getHeader("X-USER-ID");
+        if (userId == null || userId.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "A valid user session is required");
+        }
+        User user = userService.getUserDetails(userId);
+        if (user == null) {
+            throw new UserNotFoundException(userId);
+        }
+        if (!user.isEmailVerified()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Email verification is required");
+        }
+        return ResponseEntity.ok(user.userDTO());
     }
 
     @GetMapping("/all")

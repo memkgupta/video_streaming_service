@@ -53,26 +53,6 @@ public class FFMPEGConfigLive {
         );
     }
 
-    //  RTMP → MP4 segmentation For Moderation purpose
-    public String buildMP4SegmentCommand() {
-        return String.format(
-                "ffmpeg -i \"%s\" " +
-                        "-c copy " +
-                        "-map 0:v -map 0:a? " +                 // safer mapping
-                        "-f  " +
-                        "-segment_time 4 " +
-                        "-reset_timestamps 1 " +
-                        "-segment_format mp4 " +
-                        "-segment_format_options movflags=+faststart " +
-                        "-strftime 1 " +
-                        "-segment_list \"%s/segments.txt\" " +
-                        "\"%s/segment_%%Y%%m%%d_%%H%%M%%S.mp4\"",
-
-                url,
-                outputPath,
-                outputPath
-        );
-    }
 
 
 

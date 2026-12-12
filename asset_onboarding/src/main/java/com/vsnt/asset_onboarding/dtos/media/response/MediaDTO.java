@@ -22,4 +22,8 @@ public class MediaDTO {
 
     private MediaStatus status;
     private String pushKey;
+
+    private String captionsUrl;
+    private String captionsSrtUrl;
+    private String captionsLanguage;
 }

@@ -5,10 +5,13 @@ import com.vsnt.asset_onboarding.entities.Media;
 import com.vsnt.asset_onboarding.entities.MediaPushKey;
 import com.vsnt.asset_onboarding.entities.enums.MediaStatus;
 import com.vsnt.asset_onboarding.entities.enums.MediaType;
+import com.vsnt.common_lib.dtos.events.media.blocked.MediaBlockReason;
 import com.vsnt.asset_onboarding.exceptions.EntityNotFoundException;
 import com.vsnt.asset_onboarding.producers.MediaBlockedProducer;
 import com.vsnt.asset_onboarding.repositories.MediaPushKeyRepository;
 import com.vsnt.asset_onboarding.repositories.MediaRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -16,6 +19,7 @@ import org.springframework.data.domain.Pageable;
 
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -23,6 +27,8 @@ import java.util.UUID;
 
 @Service
 public class MediaService {
+    private static final Logger log = LoggerFactory.getLogger(MediaService.class);
+
     private final MediaRepository mediaRepository;
 
     private final MediaPushKeyRepository mediaPushKeyRepository;
@@ -35,7 +41,9 @@ public class MediaService {
     }
     public Media save(Media media)
     {
-        return mediaRepository.save(media);
+        Media saved = mediaRepository.save(media);
+        log.debug("Saved media {} (status={}, type={})", saved.getId(), saved.getStatus(), saved.getMediaType());
+        return saved;
     }
     public Media createMedia(MediaCreateRequestDTO request , String orgId)
     {
@@ -53,7 +61,10 @@ public class MediaService {
         media.setPushKey(mediaPushKey);
         media.setStatus(MediaStatus.CREATED);
         media.setModerationEnabled(request.isModeration());
-        return mediaRepository.save(media);
+        Media saved = mediaRepository.save(media);
+        log.info("Persisted media {} for org {} (type={}, accessibility={}, moderation={})",
+                saved.getId(), orgId, saved.getMediaType(), saved.getAccessibility(), saved.isModerationEnabled());
+        return saved;
     }
     public Media getMediaByAsset(Long assetId)
     {
@@ -79,10 +90,12 @@ public class MediaService {
         Media media = getMedia(mediaId);
         if(media == null)
         {
+            log.warn("Cannot delete media {}: not found", mediaId);
             throw new EntityNotFoundException("Media",mediaId.toString());
         }
         media.setActive(false);
         mediaRepository.save(media);
+        log.info("Media {} marked inactive", mediaId);
     }
     public Page<Media> getAllMedia(
             Specification<Media> specification , int page , int limit
@@ -91,13 +104,30 @@ public class MediaService {
         Pageable pageable = PageRequest.of(page - 1, limit);
         return mediaRepository.findAll(specification , pageable);
     }
-    public void blockMedia(UUID mediaId , String reason)
+    @Transactional
+    public void updateCaptions(
+            UUID mediaId,
+            String captionsUrl,
+            String captionsSrtUrl,
+            String language
+    ) {
+        mediaRepository.updateCaptions(mediaId, captionsUrl, captionsSrtUrl, language);
+    }
+
+    public void blockMedia(UUID mediaId, MediaBlockReason blockReason, String reason)
     {
         Media media = getMedia(mediaId);
+        if(media == null)
+        {
+            log.warn("Cannot block media {}: not found", mediaId);
+            throw new EntityNotFoundException("Media", mediaId.toString());
+        }
         media.setStatus(MediaStatus.BLOCKED);
+        media.setBlockReason(blockReason == null ? MediaBlockReason.OTHER : blockReason);
         media.setActive(false);
         mediaBlockedProducer.send(mediaId.toString() , reason);
         mediaRepository.save(media);
+        log.warn("Media {} blocked and deactivated: {}", mediaId, reason);
     }
 
 }

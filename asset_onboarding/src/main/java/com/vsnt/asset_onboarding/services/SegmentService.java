@@ -10,6 +10,8 @@ import com.vsnt.asset_onboarding.entities.enums.ResolutionEnum;
 import com.vsnt.asset_onboarding.repositories.TranscodedSegmentRepository;
 import com.vsnt.asset_onboarding.strategies.delivery.DeliverySecurityConfig;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -20,6 +22,8 @@ import java.util.Map;
 
 @Service
 public class SegmentService {
+    private static final Logger log = LoggerFactory.getLogger(SegmentService.class);
+
     private final String[] resolutions = new String[]{"360p","480p","720p","1080p"};
     private final TranscodedSegmentRepository transcodedSegmentRepository;
     private final SegmentKVService segmentKVService;
@@ -36,6 +40,10 @@ public class SegmentService {
         segment.setMediaId(segmentUpdateDTO.getMediaId());
         segment.setDuration(segmentUpdateDTO.getDuration());
         transcodedSegmentRepository.save(segment);
+        log.debug("Persisted transcoded segment for media {} (asset {}, resolution {}, sequence {}, durationMs {})",
+                segmentUpdateDTO.getMediaId(), segmentUpdateDTO.getAssetId(),
+                segmentUpdateDTO.getResolution(), segmentUpdateDTO.getSequenceNumber(),
+                segmentUpdateDTO.getDuration());
     }
     public String getLiveVariantPlaylist(Media media, String resolution) {
 
@@ -141,7 +149,7 @@ public class SegmentService {
                     .append("\n");
 
             // URL to variant playlist endpoint
-            sb.append("https://localhost:8001/api/asset_onboarding/v1/watch/live/")
+            sb.append("http://localhost:8001/api/asset_onboarding/v1/watch/live/")
                     .append(media.getId())
                     .append("/")
                     .append(resolution)

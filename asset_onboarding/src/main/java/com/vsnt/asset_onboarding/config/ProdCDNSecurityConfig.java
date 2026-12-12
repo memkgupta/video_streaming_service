@@ -28,7 +28,7 @@ public class ProdCDNSecurityConfig extends CDNSecurityConfig {
                 request = CustomSignerRequest.builder()
                         .keyPairId(keyPairId)
                         .privateKey(Paths.get(privateKeyPath))
-                        .resourceUrl(Secrets.CDN_RESOURCE_URL+path+"/*")
+                        .resourceUrl(joinResourceUrl(resourceURL, path) + "/*")
                         .expirationDate(expirationDate)
                         .build();
             } catch (Exception e) {
@@ -51,7 +51,7 @@ public class ProdCDNSecurityConfig extends CDNSecurityConfig {
             request = CannedSignerRequest.builder()
                     .keyPairId(this.keyPairId)
                     .privateKey(Paths.get(privateKeyPath))
-                    .resourceUrl(resourceURL+path)
+                    .resourceUrl(joinResourceUrl(resourceURL, path))
                     .expirationDate(expirationDate)
                     .build();
         } catch (Exception e) {

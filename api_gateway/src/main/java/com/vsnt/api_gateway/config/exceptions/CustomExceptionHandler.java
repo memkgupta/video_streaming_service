@@ -23,7 +23,6 @@ import java.util.Map;
 
 
 @Component
-
 public class CustomExceptionHandler extends AbstractErrorWebExceptionHandler {
 
     public CustomExceptionHandler(ErrorAttributes errorAttributes,
@@ -43,15 +42,12 @@ public class CustomExceptionHandler extends AbstractErrorWebExceptionHandler {
 
         Throwable ex = getError(request);
         HttpStatus status = resolveStatus(ex);
-
         Map<String, Object> errorBody = new LinkedHashMap<>();
         errorBody.put("message", ex.getMessage());
         errorBody.put("status", status.value());
         errorBody.put("path", request.path());
         errorBody.put("timestamp", System.currentTimeMillis());
-
         APIResponse apiResponse = APIResponse.error(errorBody);
-
         return ServerResponse.status(status)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(BodyInserters.fromValue(apiResponse));

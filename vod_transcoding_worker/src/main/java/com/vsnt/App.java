@@ -29,10 +29,18 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 public class App
 {
+    /**
+     * Upper bound on waiting for the audio chunk watcher. Captions are an
+     * enhancement; a stuck watcher must not stop the transcoding-finish event
+     * (which is what marks the media READY).
+     */
+    private static final long AUDIO_WATCHER_TIMEOUT_SEC = 120L;
+
     public static void main( String[] args )
     {
         S3Service s3Service = new S3Service();
@@ -107,7 +115,8 @@ public class App
                     AudioChunkEventFactory chunkEventFactory = new AudioChunkEventFactory(cloudFrontURL,
                     15,
                     s3Service,
-                    transcoded_bucket_name);
+                    transcoded_bucket_name,
+                    job.getOrgId());
                     AudioChunksWatcher audioChunksWatcher = new AudioChunksWatcher(
                             outputPath,
                             chunkEventFactory
@@ -119,6 +128,9 @@ public class App
                     );
                     watcher.start();
                     audioChunksWatcher.start();
+                    // Start the metric clock when the worker is about to run FFmpeg, not when
+                    // the upload was created or the job was queued.
+                    Instant processingStartedAt = Instant.now();
                     CompletableFuture<Boolean> transcoded = videoTranscoder.transcode(
                             url,
                             outputPath,
@@ -131,16 +143,46 @@ public class App
                             watcher.stop();
 
                             watcher.getCompletionFuture().join();
+
+                            // Wait for every audio chunk to be uploaded and published
+                            // before sending the finalize job, so the transcriber can
+                            // safely merge the complete transcript.
+                            audioChunksWatcher.stop();
+                            try {
+                                audioChunksWatcher.getCompletionFuture()
+                                        .get(AUDIO_WATCHER_TIMEOUT_SEC, TimeUnit.SECONDS);
+                            } catch (Exception e) {
+                                System.err.println("Audio chunk watcher did not finish for asset "
+                                        + assetId + "; publishing the video anyway: " + e);
+                            }
+                            try {
+                                publishFinalizeTranscriptionJob(
+                                        transcriptionJobProducer,
+                                        s3Service,
+                                        transcoded_bucket_name,
+                                        assetId,
+                                        mediaId,
+                                        job.getOrgId(),
+                                        audioChunksWatcher.getPublishedChunkCount()
+                                );
+                            } catch (Exception e) {
+                                // Captions are an enhancement: a failure here must not
+                                // prevent the video itself from being published.
+                                System.err.println("Failed to publish finalize transcription job for asset "
+                                        + assetId + ": " + e.getMessage());
+                                e.printStackTrace();
+                            }
+
                             TranscodingFinishEventDTO dto = new TranscodingFinishEventDTO();
                             dto.setMediaType(MediaType.STATIC);
                             dto.setMediaId(mediaId);
+                            dto.setProcessingStartedAt(processingStartedAt);
                             producer.sendFinishEvent(dto);
                             AssetTranscodingCompletedEvent assetTranscodingCompletedEvent=new AssetTranscodingCompletedEvent(
                                     assetId,Instant.now(), AssetTranscodingCompletedPayload.builder().mediaId(mediaId).build()
                             );
                             producer.sendFinishEvent(assetTranscodingCompletedEvent);
 
-                            audioChunksWatcher.stop();
                             try {
                                 channel.basicAck(deliveryTag, false);
                             } catch (IOException e) {
@@ -207,5 +249,58 @@ public class App
             throw new RuntimeException(e);
         }
 
+    }
+
+    /**
+     * Publishes the final transcription message. All caption artifact keys are
+     * deterministic, which lets the master playlist reference them before the
+     * transcriber has produced them.
+     */
+    private static void publishFinalizeTranscriptionJob(
+            TranscriptionJobProducer producer,
+            S3Service s3Service,
+            String bucket,
+            String assetId,
+            String mediaId,
+            String orgId,
+            int totalChunks
+    ) throws Exception {
+
+        String prefix = "transcoded/" + assetId + "/subtitles/en/";
+        long ttlMillis = 24L * 60L * 60L * 1000L;
+
+        Exception lastFailure = null;
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            try {
+                TranscriptionJob job = TranscriptionJob.builder()
+                        .assetId(assetId)
+                        .mediaId(mediaId)
+                        .orgId(orgId)
+                        .chunkNumber(-1)
+                        .finalizeJob(true)
+                        .totalChunks(totalChunks)
+                        .srtUploadUrl(s3Service.generatePresignedUploadUrl(
+                                bucket, prefix + "captions.srt", "application/x-subrip", ttlMillis))
+                        .vttUploadUrl(s3Service.generatePresignedUploadUrl(
+                                bucket, prefix + "captions.vtt", "text/vtt", ttlMillis))
+                        .playlistUploadUrl(s3Service.generatePresignedUploadUrl(
+                                bucket, prefix + "captions.m3u8",
+                                "application/vnd.apple.mpegurl", ttlMillis))
+                        .build();
+
+                producer.publish(job);
+                System.out.println("Published finalize transcription job for asset " + assetId
+                        + " with " + totalChunks + " chunk(s)");
+                return;
+            } catch (Exception e) {
+                lastFailure = e;
+                System.err.println("Finalize transcription publish attempt " + attempt
+                        + " failed for asset " + assetId + ": " + e.getMessage());
+                if (attempt < 3) {
+                    Thread.sleep(500L * attempt);
+                }
+            }
+        }
+        throw lastFailure;
     }
 }

@@ -12,7 +12,6 @@ public class EventServiceApplication {
 
     public static void main(String[] args) {
         SpringApplication.run(com.q4labs.event_service.EventServiceApplication.class, args);
-        System.out.println("******* "+System.getenv("DB_PASSWORD")+"**************");
     }
 
 }

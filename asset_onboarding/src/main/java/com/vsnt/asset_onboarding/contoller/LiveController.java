@@ -91,7 +91,7 @@ public ResponseEntity<LiveStartResponseDTO> startLive(@PathVariable UUID mediaId
             media , liveVideoAssetCreation,metadata
     );
 
-   AssetAESKey assetKey = keyService.getKey(asset.getId().toString());
+   AssetAESKey assetKey = keyService.getOrCreateKey(asset.getId().toString());
     byte[] key = securedCDNService.fetchSecure(assetKey.getKeyURL());
     media.setVideoAsset(asset);
     media.setStatus(MediaStatus.LIVE);

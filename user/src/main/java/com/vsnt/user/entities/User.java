@@ -22,6 +22,13 @@ public class User {
     private String name;
     private Timestamp createdAt;
     private String password;
+    @Column(nullable = false)
+    private boolean emailVerified = false;
+    private String emailVerificationOtpHash;
+    private Timestamp emailVerificationOtpExpiresAt;
+    private Timestamp emailVerificationOtpSentAt;
+    @Column(nullable = false)
+    private int emailVerificationOtpAttempts = 0;
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true,fetch = FetchType.LAZY)
     private List<Token> tokens;
 
@@ -30,9 +37,12 @@ public class User {
         userDTO.setId(id);
         userDTO.setUsername(username);
         userDTO.setEmail(email);
+        userDTO.setName(name);
         userDTO.setAvatar(avatar);
         userDTO.setBio(bio);
         userDTO.setChannelId(channelId);
+        userDTO.setCreatedAt(createdAt);
+        userDTO.setEmailVerified(emailVerified);
         return userDTO;
     }
 }

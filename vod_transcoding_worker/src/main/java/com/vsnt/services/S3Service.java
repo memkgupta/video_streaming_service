@@ -1,6 +1,7 @@
 package com.vsnt.services;
 
 import com.amazonaws.AmazonServiceException;
+import com.amazonaws.HttpMethod;
 import com.amazonaws.SdkClientException;
 import com.amazonaws.services.s3.AmazonS3;
 import com.amazonaws.services.s3.model.*;
@@ -13,6 +14,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.URL;
 import java.nio.file.*;
+import java.util.Date;
 
 public class S3Service {
 
@@ -30,6 +32,27 @@ public class S3Service {
         );
 
         return url.toString();
+    }
+
+    /**
+     * Creates a presigned PUT URL. The content type is part of the signature, so
+     * the consumer must upload with exactly the same Content-Type header.
+     */
+    public String generatePresignedUploadUrl(
+            String bucketName, String key, String contentType, long ttlMillis) {
+
+        logger.info("Generating presigned upload URL. bucket={}, key={}, contentType={}",
+                bucketName, key, contentType);
+
+        AmazonS3 s3Client = new S3Config().getS3Client();
+
+        GeneratePresignedUrlRequest request =
+                new GeneratePresignedUrlRequest(bucketName, key)
+                        .withMethod(HttpMethod.PUT)
+                        .withContentType(contentType)
+                        .withExpiration(new Date(System.currentTimeMillis() + ttlMillis));
+
+        return s3Client.generatePresignedUrl(request).toString();
     }
 
     public Path fetchVideo(String key, String bucket, String downloadPath) {

@@ -22,7 +22,7 @@ class ModerationWorker:
         rabbitmq_user = os.environ.get("RABBITMQ_USERNAME", "guest")
         rabbitmq_pass = os.environ.get("RABBITMQ_PASSWORD", "guest")
 
-        self.rabbitmq_queue = os.environ.get("RABBITMQ_QUEUE", "moderation_queue")
+        self.rabbitmq_queue = os.environ.get("RABBITMQ_QUEUE", "moderation_jobs")
 
         # Build URL (standardized)
         self.rabbitmq_url = f"amqp://{rabbitmq_user}:{rabbitmq_pass}@{rabbitmq_host}:{rabbitmq_port}/"

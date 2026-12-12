@@ -18,6 +18,9 @@ public class MediaMapper {
             .accessibility(media.getAccessibility())
             .mediaType(media.getMediaType())
             .status(media.getStatus())
+            .captionsUrl(media.getCaptionsUrl())
+            .captionsSrtUrl(media.getCaptionsSrtUrl())
+            .captionsLanguage(media.getCaptionsLanguage())
             .build();
     return mediaDTO;
 }

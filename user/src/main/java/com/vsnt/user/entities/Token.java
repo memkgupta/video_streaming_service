@@ -10,6 +10,7 @@ public class Token {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private String id;
+    @Column(length = 2048)
     private String token;
     private String type;
     @ManyToOne(fetch = FetchType.LAZY)

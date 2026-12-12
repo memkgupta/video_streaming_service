@@ -191,7 +191,46 @@ services:
 
     environment:
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://service-discovery:8761/eureka
+      JWT_USER_SECRET: ${JWT_USER_SECRET}
+      JWT_DELIVERY_SECRET: ${JWT_DELIVERY_SECRET}
+      AI_GATEWAY_SHARED_SECRET: ${AI_GATEWAY_SHARED_SECRET:?Set AI_GATEWAY_SHARED_SECRET to a random gateway-to-AI secret}
+      ADMIN_ORG_CONTEXT_SECRET: ${ADMIN_ORG_CONTEXT_SECRET:?Set ADMIN_ORG_CONTEXT_SECRET to a random gateway-to-admin secret}
 
+    networks:
+      - app-net
+
+  admin-api:
+    container_name: admin-api
+    restart: unless-stopped
+    build:
+      context: ./
+      dockerfile: ./admin-api/Dockerfile
+    depends_on:
+      service-discovery:
+        condition: service_started
+      api-gateway:
+        condition: service_started
+      user:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://service-discovery:8761/eureka
+      JWT_USER_SECRET: ${JWT_USER_SECRET}
+      JWT_DELIVERY_SECRET: ${JWT_DELIVERY_SECRET}
+      ADMIN_ORG_CONTEXT_SECRET: ${ADMIN_ORG_CONTEXT_SECRET:?Set ADMIN_ORG_CONTEXT_SECRET to a random gateway-to-admin secret}
+      USER_API_BASE_URL: http://api-gateway:8001/api/user
+      USER_MANAGEMENT_API_BASE_URL: http://user:8080
+      ASSET_DB_URL: jdbc:postgresql://postgres:5432/vsnt_assets
+      ASSET_DB_USERNAME: ${POSTGRES_USER}
+      ASSET_DB_PASSWORD: ${POSTGRES_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
     networks:
       - app-net
 
@@ -227,6 +266,7 @@ services:
       RABBITMQ_PORT: 5672
       RABBITMQ_USERNAME: ${RABBITMQ_USERNAME}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+
       TRANSCODING_QUEUE_NAME: transcoding_jobs
       MODERATION_QUEUE_NAME: moderation_jobs
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
@@ -234,8 +274,9 @@ services:
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
       AWS_REGION: ${AWS_REGION}
       AWS_BUCKET_NAME: ${AWS_RAW_BUCKET}
-      AWS_SECURE_BUCKET: ${AWS_TRANSCODED_BUCKET}
+      AWS_TRANSCODED_BUCKET: ${AWS_TRANSCODED_BUCKET}
       CDN_RESOURCE_URL: ${CDN_BASE_URL}/
+      JWT_DELIVERY_SECRET: ${JWT_DELIVERY_SECRET}
     networks:
       - app-net
   event-service:
@@ -248,6 +289,8 @@ services:
 
     depends_on:
       postgres:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
     environment:
@@ -265,6 +308,14 @@ services:
       RABBITMQ_USERNAME: ${RABBITMQ_USERNAME}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
 
+      SMTP_HOST: ${SMTP_HOST:-localhost}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_AUTH: ${SMTP_AUTH:-false}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      SMTP_FROM: ${SMTP_FROM:-no-reply@vsnt.com}
+
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
 
     networks:
@@ -273,14 +324,14 @@ services:
   user:
     container_name: user
     restart: unless-stopped
-    ports:
-      - "8080:8080"
     build:
       context: ./
       dockerfile: ./user/Dockerfile
 
     depends_on:
       postgres:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
     environment:
@@ -289,34 +340,39 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://service-discovery:8761/eureka
       WEBHOOK_MASTER_KEY: e50587e29a354989ed0567c6cf196918
+      JWT_USER_SECRET: ${JWT_USER_SECRET}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+
     networks:
       - app-net
 
-#  moderation-worker:
-#    container_name: moderation-worker
-#    restart: unless-stopped
-#
-#    build:
-#      context: ./moderation_worker
-#      dockerfile: Dockerfile
-#
-#    depends_on:
-#      kafka:
-#        condition: service_healthy
-#
-#      rabbitmq:
-#        condition: service_healthy
-#
-#    environment:
-#      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
-#
-#      RABBITMQ_HOST: rabbitmq
-#      RABBITMQ_PORT: 5672
-#      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME}
-#      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
-#
-#    networks:
-#      - app-net
+  moderation-worker:
+    container_name: moderation-worker
+    restart: unless-stopped
+
+    build:
+      context: ./moderation_worker
+      dockerfile: Dockerfile
+
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+      rabbitmq:
+        condition: service_healthy
+
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+
+    networks:
+      - app-net
 
   vod-transcoding-worker:
     container_name: vod-transcoding-worker
@@ -353,25 +409,32 @@ services:
 
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
-      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      RABBITMQ_USERNAME: guest
+      RABBITMQ_PASSWORD: guest
 
       RABBITMQ_QUEUE: transcoding_jobs
 
-      MAX_CONCURRENT_JOBS: ${MAX_CONCURRENT_JOBS}
+      MAX_CONCURRENT_JOBS: 1
 
     networks:
       - app-net
   transcription-worker:
     container_name: transcription-worker
+    restart: unless-stopped
     networks:
       - app-net
     build:
-      context: /transcriber_worker
+      context: ./transcriber_worker
       dockerfile: Dockerfile
+    depends_on:
+      kafka:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       KAFKA_TRANSCRIPT_TOPIC: transcript-event
+      KAFKA_TRANSCRIPTION_COMPLETED_TOPIC: transcription-completed
       QUEUE_JOB_NAME: transcription-jobs
       QUEUE_SERVER: rabbitmq
       QUEUE_PORT: 5672
@@ -380,21 +443,69 @@ services:
       AWS_DEFAULT_REGION: ap-south-1
       CDN_URL: ${CDN_BASE_URL}
       BUCKET_NAME: ${AWS_TRANSCODED_BUCKET}
+  ollama:
+    container_name: ollama
+    image: ${OLLAMA_IMAGE:-ollama/ollama:0.6.8}
+    restart: unless-stopped
+    volumes:
+      - ollama_data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks:
+      - app-net
+
+  ollama-model-init:
+    image: ${OLLAMA_IMAGE:-ollama/ollama:0.6.8}
+    restart: "no"
+    depends_on:
+      ollama:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["ollama pull \"$${OLLAMA_MODEL}\""]
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      OLLAMA_MODEL: ${AI_EMBEDDING_MODEL:-nomic-embed-text}
+    networks:
+      - app-net
+
   ai-service:
     container_name: ai-service
+    restart: unless-stopped
     build:
       context: ./
       dockerfile: ai_service/Dockerfile
+    depends_on:
+      kafka:
+        condition: service_healthy
+      pgvector:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+      ollama-model-init:
+        condition: service_completed_successfully
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       DB_URL: jdbc:postgresql://postgres_pgvector:5432/vectordb
       DB_USERNAME: admin
       DB_PASSWORD: secret
-      GEMINI_AI_KEY: ${GEMINI_AI_KEY}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:?Set OPENAI_API_KEY for ai-service}
+      AI_EMBEDDING_BASE_URL: ${AI_EMBEDDING_BASE_URL:-http://ollama:11434}
+      AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-nomic-embed-text}
+      AI_EMBEDDING_DIMENSIONS: ${AI_EMBEDDING_DIMENSIONS:-768}
+      AI_MODEL_VERSION: ${AI_MODEL_VERSION:-transcript-v1}
+      AI_GATEWAY_SHARED_SECRET: ${AI_GATEWAY_SHARED_SECRET:?Set AI_GATEWAY_SHARED_SECRET to a random gateway-to-AI secret}
+      AI_CHAT_MODEL: ${AI_CHAT_MODEL:-gpt-4o-mini}
       EUREKA_URL: http://service-discovery:8761/eureka
-    depends_on:
-      - kafka
-      - pgvector
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:5005/actuator/health/readiness"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
     networks:
       - app-net
 
@@ -459,7 +570,7 @@ services:
       CDN_BASE_URL: ${CDN_BASE_URL}
 
       PUBLIC_KEY_SERVER_URL: ${PUBLIC_KEY_SERVER_URL}
-
+      RTMP_URL: rtmp-server:1935
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       RABBITMQ_USERNAME: ${RABBITMQ_USERNAME}
@@ -481,3 +592,4 @@ networks:
 volumes:
   postgres_data:
   pgvector_data:
+  ollama_data:

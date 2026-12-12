@@ -28,7 +28,6 @@ var HttpClient = class {
     const url = `${this.baseUrl}${path}`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeout);
-    console.log(this.headers);
     try {
       const res = await fetch(url, {
         method,
@@ -51,15 +50,66 @@ var HttpClient = class {
   }
 };
 
+// src/clients/playbackTelemetryClient.ts
+var PlaybackTelemetryClient = class {
+  constructor(endpoint, timeout = 5e3) {
+    this.endpoint = endpoint;
+    this.timeout = timeout;
+  }
+  async record(deliveryToken, event) {
+    if (!deliveryToken?.trim()) {
+      throw new TypeError("A playback delivery token is required");
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeout);
+    try {
+      const response = await fetch(this.endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store",
+          "X-ACCESS-TOKEN": deliveryToken
+        },
+        body: JSON.stringify(event),
+        signal: controller.signal
+      });
+      const bodyText = await response.text();
+      let body = bodyText;
+      if (bodyText) {
+        try {
+          body = JSON.parse(bodyText);
+        } catch {
+        }
+      }
+      if (!response.ok) {
+        throw new SdkError(
+          `Playback telemetry request failed: POST ${this.endpoint}`,
+          response.status,
+          body
+        );
+      }
+      return body;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+};
+
 // src/core/StreamOpsClient.ts
+var DEFAULT_PLAYBACK_TELEMETRY_ENDPOINT = "http://localhost:8001/api/admin/v1/telemetry/playback";
 var StreamOpsClient = class {
   constructor(access_key, access_secret, clientConfig) {
+    const timeout = clientConfig?.timeout ?? 5e3;
     this.httpClient = new HttpClient({
       accessKey: access_key,
       accessSecret: access_secret,
       baseUrl: clientConfig?.baseUrl || "http://localhost:8001/api/asset_onboarding/v1/media",
-      timeout: 5e3
+      timeout
     });
+    this.playbackTelemetryClient = new PlaybackTelemetryClient(
+      clientConfig?.playbackTelemetryEndpoint ?? DEFAULT_PLAYBACK_TELEMETRY_ENDPOINT,
+      timeout
+    );
   }
   async createMedia(request) {
     const req = await this.httpClient.post("", request);
@@ -83,6 +133,10 @@ var StreamOpsClient = class {
   async generateTokens(mediaId, userId) {
     const res = await this.httpClient.get(`/${mediaId}/generate-tokens?userId=${userId}`);
     return res;
+  }
+  /** Submit one player observation. The delivery token is sent only in X-ACCESS-TOKEN. */
+  async recordPlaybackTelemetry(deliveryToken, event) {
+    return this.playbackTelemetryClient.record(deliveryToken, event);
   }
 };
 

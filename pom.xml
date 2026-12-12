@@ -12,8 +12,9 @@
     <packaging>pom</packaging>
 
     <modules>
-      <module>aggregator-service</module>
+
         <module>api_gateway</module>
+        <module>admin-api</module>
         <module>common-lib</module>
         <module>event_service</module>
 

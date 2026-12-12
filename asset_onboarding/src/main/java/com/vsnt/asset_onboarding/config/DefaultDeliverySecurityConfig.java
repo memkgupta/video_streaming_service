@@ -13,7 +13,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.HashMap;
 
@@ -74,6 +73,8 @@ public class DefaultDeliverySecurityConfig implements DeliverySecurityConfig {
         else {
             HashMap<String,String> res = new HashMap<>();
             res.put("url",(String)content);
+            res.put("captionsUrl", media.getCaptionsUrl());
+            res.put("captionsSrtUrl", media.getCaptionsSrtUrl());
             return ResponseEntity.ok().body(res);
         }
     }
@@ -94,7 +95,10 @@ public class DefaultDeliverySecurityConfig implements DeliverySecurityConfig {
     @Override
     public String refreshToken(HttpServletResponse httpServletResponse, String userId, String assetId, String token) {
         MediaAccessToken savedToken = mediaAccessTokenRepository.findByRefreshToken(token).orElse(null);
-        if(savedToken == null ||savedToken.getCreatedAt().compareTo(Timestamp.from(Instant.now())) <= savedToken.getValidity()  )
+        if(savedToken == null
+                || savedToken.getCreatedAt().toInstant()
+                        .plusMillis(savedToken.getValidity())
+                        .isBefore(Instant.now()))
         {
             throw new IllegalArgumentException("Invalid token");
         }

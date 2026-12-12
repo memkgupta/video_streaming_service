@@ -18,6 +18,8 @@ import com.vsnt.common_lib.dtos.ModerationJob;
 import com.vsnt.common_lib.dtos.events.media.processing.MediaProcessingEvent;
 import com.vsnt.common_lib.dtos.events.media.processing.MediaProcessingPayload;
 import com.vsnt.common_lib.dtos.events.media.publish.MediaPublishPayload;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -25,6 +27,8 @@ import java.util.Base64;
 
 @Component
 public class VideoUploadHandler implements AssetUploadHandler{
+    private static final Logger log = LoggerFactory.getLogger(VideoUploadHandler.class);
+
     private final KeyService keyService;
     private final MediaService mediaService;
     private final SecuredCDNService securedCDNService;
@@ -32,7 +36,16 @@ public class VideoUploadHandler implements AssetUploadHandler{
     private final ModerationJobProducer  moderationJobProducer;
     private final S3Service s3Service;
     private final MediaUpdateProducer mediaUpdateProducer;
-    public VideoUploadHandler(KeyService keyService, MediaService mediaService, SecuredCDNService securedCDNService, TranscodingJobMessageProducer transcodingJobMessageProducer, ModerationJobProducer moderationJobProducer, S3Service s3Service, MediaUpdateProducer mediaUpdateProducer) {
+
+    public VideoUploadHandler(
+            KeyService keyService,
+            MediaService mediaService,
+            SecuredCDNService securedCDNService,
+            TranscodingJobMessageProducer transcodingJobMessageProducer,
+            ModerationJobProducer moderationJobProducer,
+            S3Service s3Service,
+            MediaUpdateProducer mediaUpdateProducer
+    ) {
         this.keyService = keyService;
         this.mediaService = mediaService;
         this.securedCDNService = securedCDNService;
@@ -44,9 +57,16 @@ public class VideoUploadHandler implements AssetUploadHandler{
 
     @Override
     public void handle(Asset asset) {
+        log.info("Handling finished video upload for asset {} (media {}, key={}, sizeBytes={})",
+                asset.getId(), asset.getMediaId(), asset.getKey(), asset.getFileSize());
         Media media = mediaService.getMedia(asset.getMediaId());
+        if (media == null) {
+            log.error("Cannot process uploaded asset {}: media {} not found", asset.getId(), asset.getMediaId());
+            return;
+        }
         media.setStatus(MediaStatus.PROCESSING);
         mediaService.save(media);
+        log.info("Media {} moved to PROCESSING", media.getId());
         mediaUpdateProducer.produceMessage(
                 new MediaProcessingEvent(
                         media.getId().toString(),
@@ -58,6 +78,7 @@ public class VideoUploadHandler implements AssetUploadHandler{
                                 .build()
                 )
         );
+        log.debug("Published MEDIA_PROCESSING event for media {} (asset {})", media.getId(), asset.getId());
         if(media.isModerationEnabled())
         {
             ModerationJob moderationJob = new ModerationJob();
@@ -66,16 +87,13 @@ public class VideoUploadHandler implements AssetUploadHandler{
             moderationJob.setSize(asset.getFileSize());
             moderationJob.setJob_id(media.getId().toString());
             moderationJobProducer.sendMessage(moderationJob);
-            System.out.println("Moderation Job Sent "+asset.getMediaId()+" "+moderationJob);
+            log.info("Queued moderation job for media {} (asset {}); transcoding waits for the verdict",
+                    media.getId(), asset.getId());
         }
         else
         {
-            AssetAESKey assetKey = null;
-            try {
-                assetKey = keyService.getKey(asset.getId().toString());
-            } catch (Exception e) {
-                throw new RuntimeException(e);
-            }
+            AssetAESKey assetKey = keyService.getOrCreateKey(asset.getId().toString());
+            log.debug("Fetching AES key for asset {} from {}", asset.getId(), assetKey.getKeyURL());
             byte[] encryptionKey = securedCDNService.fetchSecure(
                     assetKey.getKeyURL()
             );
@@ -86,8 +104,10 @@ public class VideoUploadHandler implements AssetUploadHandler{
                             .encryptionKey(encodedKey)
                             .jobId(media.getId().toString())
                             .assetId(asset.getId().toString())
+                            .orgId(media.getOrgId())
                             .build();
             transcodingJobMessageProducer.sendMessage(job);
+            log.info("Queued transcoding job for media {} (asset {})", media.getId(), asset.getId());
         }
         //todo add user auth check to upload the chunk
     }

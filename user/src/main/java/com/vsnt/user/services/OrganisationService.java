@@ -5,6 +5,7 @@ import com.vsnt.user.entities.User;
 import com.vsnt.user.exceptions.UserNotFoundException;
 import com.vsnt.user.repositories.OrganisationRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 
@@ -21,8 +22,6 @@ public class OrganisationService {
     public Organisation createOrganisation(String name , String adminId)
     {
         User admin = userService.getUserDetails(adminId);
-        System.out.println(adminId);
-        System.out.println(admin.getId());
         Organisation organisation = new Organisation();
         organisation.setName(name);
         organisation.setAdmin(admin);
@@ -39,5 +38,19 @@ public class OrganisationService {
     public Organisation findByAdmin(String userId)
     {
     return organisationRepository.findByAdmin_Id(userId).orElse(null);
+    }
+
+    @Transactional
+    public Organisation findOrCreateByAdmin(String userId) {
+        Organisation organisation = findByAdmin(userId);
+        if (organisation != null) {
+            return organisation;
+        }
+
+        User admin = userService.getUserDetails(userId);
+        if (admin == null) {
+            throw new UserNotFoundException(userId);
+        }
+        return createOrganisation(admin.getUsername(), userId);
     }
 }

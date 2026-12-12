@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.file.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 
 import static java.nio.file.StandardWatchEventKinds.*;
 
@@ -20,11 +21,13 @@ public class AudioChunksWatcher implements Runnable {
 
     private static final String AUDIO_CHUNK_EXTENSION  = ".mp3";
     private static final String SEGMENT_DONE_SENTINEL  = "seg_list.txt";
+    private static final Pattern CHUNK_FILENAME         = Pattern.compile("^chunk_(\\d+)\\.mp3$");
     private static final int    MAX_RETRIES            = 3;
     private static final long   RETRY_BACKOFF_MS       = 500L;
     private static final long   FILE_WRITE_POLL_MS     = 200L;
+    private static final long   FILE_WRITE_MAX_WAIT_MS = 60_000L;
     private static final long   WATCH_POLL_TIMEOUT_SEC = 2L;
-    private static final long   EXECUTOR_SHUTDOWN_SEC  = 30L;
+    private static final long   EXECUTOR_SHUTDOWN_SEC  = 120L;
 
 
     private final AudioChunkEventFactory  audioChunkEventFactory;
@@ -37,6 +40,7 @@ public class AudioChunksWatcher implements Runnable {
     private final String  mediaId;
     private final int     chunkDurationSeconds;
     private final CompletableFuture<Void> completionFuture = new CompletableFuture<>();
+    private final AtomicInteger publishedChunks = new AtomicInteger();
     private volatile boolean running = false;
 
 
@@ -67,6 +71,15 @@ public class AudioChunksWatcher implements Runnable {
 
     public CompletableFuture<Void> getCompletionFuture() {
         return completionFuture;
+    }
+
+    /**
+     * Number of chunks that were successfully uploaded and published to the
+     * transcription queue. Only meaningful once {@link #getCompletionFuture()}
+     * has completed.
+     */
+    public int getPublishedChunkCount() {
+        return publishedChunks.get();
     }
 
     public synchronized void start() {
@@ -138,8 +151,14 @@ public class AudioChunksWatcher implements Runnable {
         String filename = fullPath.getFileName().toString();
 
         if (!filename.endsWith(AUDIO_CHUNK_EXTENSION)) return;
+        // Only handle raw FFmpeg chunks. renameChunk() moves the chunk inside this
+        // same watched directory, which fires another ENTRY_CREATE for a file the
+        // upload executor is about to delete; reprocessing those blocked the
+        // watcher forever (the renamed file vanished while waitUntilWritten polled
+        // it) and the finish event was never published.
+        if (!CHUNK_FILENAME.matcher(filename).matches()) return;
         try {
-            waitUntilWritten(fullPath);
+            if (!waitUntilWritten(fullPath)) return;
             Path renamed = renameChunk(fullPath);
             processSegment(renamed);
         } catch (IOException | InterruptedException e) {
@@ -159,6 +178,7 @@ public class AudioChunksWatcher implements Runnable {
                 producer.publish(audioChunkEventFactory.generate(
                         fullPath, assetId, mediaId, MediaType.STATIC
                 ));
+                publishedChunks.incrementAndGet();
                 Files.deleteIfExists(fullPath);
                 logger.debug("Chunk processed and deleted. file={}, mediaId={}", fullPath, mediaId);
                 return;
@@ -179,9 +199,15 @@ public class AudioChunksWatcher implements Runnable {
     private void drainRemainingFiles() {
         logger.info("Draining remaining chunks. mediaId={}", mediaId);
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(
-                outputDir, "*" + AUDIO_CHUNK_EXTENSION)) {       // ✅ was *.ts, now *.mp3
+                outputDir, "chunk_*.mp3")) {
             for (Path file : stream) {
-                processSegment(file);
+                try {
+                    // The event factory only understands {start}_{end}_{index}.mp3,
+                    // so drained chunks must be renamed exactly like live ones.
+                    processSegment(renameChunk(file));
+                } catch (IOException | RuntimeException e) {
+                    logger.error("Failed to drain chunk. file={}, mediaId={}", file, mediaId, e);
+                }
             }
         } catch (IOException e) {
             logger.error("Drain failed. dir={}, mediaId={}", outputDir, mediaId, e);
@@ -216,14 +242,27 @@ public class AudioChunksWatcher implements Runnable {
 
 
     /** Blocks until file size stabilizes (FFmpeg finished writing) */
-    private void waitUntilWritten(Path file) throws InterruptedException {
+    private boolean waitUntilWritten(Path file) throws InterruptedException {
         long previousSize = -1;
-        while (true) {
+        long waited = 0;
+        while (running) {
             long currentSize = file.toFile().length();
-            if (currentSize > 0 && currentSize == previousSize) return;
+            if (currentSize > 0 && currentSize == previousSize) return true;
+            if (!file.toFile().exists()) {
+                logger.warn("Chunk disappeared before it was processed. file={}, mediaId={}",
+                        file, mediaId);
+                return false;
+            }
+            if (waited >= FILE_WRITE_MAX_WAIT_MS) {
+                logger.warn("Chunk did not stabilise within {}ms. file={}, mediaId={}",
+                        FILE_WRITE_MAX_WAIT_MS, file, mediaId);
+                return false;
+            }
             previousSize = currentSize;
             Thread.sleep(FILE_WRITE_POLL_MS);
+            waited += FILE_WRITE_POLL_MS;
         }
+        return false;
     }
 
     /** chunk_003.mp3 → 45_60_003.mp3 based on injected chunkDurationSeconds */

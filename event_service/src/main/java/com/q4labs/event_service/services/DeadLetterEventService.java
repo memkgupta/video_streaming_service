@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.q4labs.event_service.dtos.WebhookNotification;
 import com.q4labs.event_service.entities.DeadLetterEvent;
 import com.q4labs.event_service.repositories.DeadLetterEventRepository;
+import com.q4labs.event_service.util.WebhookPayloads;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -21,16 +22,15 @@ public class DeadLetterEventService {
     public void saveFailure(WebhookNotification notification, String error) {
 
         try {
-            String payloadJson = objectMapper.writeValueAsString(notification);
+            String payloadJson = objectMapper.writeValueAsString(WebhookPayloads.from(notification));
 
             DeadLetterEvent failed = DeadLetterEvent.builder()
-                    .id(notification.getId())
+                    .eventId(notification.getId())
                     .eventType(notification.getEventType())
                     .callbackUrl(notification.getWebhookUrl())
                     .payload(payloadJson)
                     .reason(error)
                     .retryCount(0)
-//                    .createdAt(Instant.now())
                     .failedAt(Instant.now())
                     .build();
 

@@ -19,15 +19,18 @@ public class AudioChunkEventFactory {
     private final long segmentDuration;
     private final S3Service s3Service;
     private final String transcodedBucketName;
+    private final String orgId;
 
     public AudioChunkEventFactory(String cdnBaseUrl,
                                long segmentDuration,
                                S3Service s3Service,
-                               String transcodedBucketName) {
+                               String transcodedBucketName,
+                               String orgId) {
         this.cdnBaseUrl = cdnBaseUrl;
         this.segmentDuration = segmentDuration;
         this.s3Service = s3Service;
         this.transcodedBucketName = transcodedBucketName;
+        this.orgId = orgId;
         logger.info("AudioChunkFactory initialized. bucket={}, cdn={}",
                 transcodedBucketName, cdnBaseUrl);
     }
@@ -57,6 +60,7 @@ public class AudioChunkEventFactory {
                     .assetId(assetId)
                     .chunkUrl(url)
                     .mediaId(mediaId)
+                    .orgId(orgId)
                     .chunkNumber(sequenceNumber)
                     .build();
 

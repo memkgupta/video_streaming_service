@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.nio.file.*;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -35,6 +36,7 @@ public class HlsDirectoryWatcher implements Runnable {
     private final ExecutorService      executor;
 
     private final ConcurrentHashMap<WatchKey, Path> keyDirectoryMap = new ConcurrentHashMap<>();
+    private final Set<Path> inFlightSegments = ConcurrentHashMap.newKeySet();
     private final AtomicInteger completedSegments = new AtomicInteger(0);
 
     private final String assetId;
@@ -143,7 +145,26 @@ public class HlsDirectoryWatcher implements Runnable {
     }
 
     private void processSegment(Path fullPath) {
-        executor.submit(() -> processWithRetry(fullPath));
+        Path segmentPath = fullPath.toAbsolutePath().normalize();
+
+        if (!inFlightSegments.add(segmentPath)) {
+            logger.debug("Segment is already queued or processing. file={}, mediaId={}",
+                    segmentPath, mediaId);
+            return;
+        }
+
+        try {
+            executor.submit(() -> {
+                try {
+                    processWithRetry(segmentPath);
+                } finally {
+                    inFlightSegments.remove(segmentPath);
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            inFlightSegments.remove(segmentPath);
+            throw e;
+        }
     }
 
     private void processWithRetry(Path fullPath) {

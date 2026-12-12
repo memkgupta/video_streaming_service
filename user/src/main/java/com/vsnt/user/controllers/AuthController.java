@@ -43,10 +43,21 @@ public class AuthController {
     @PostMapping("/register")
     public RegisterResponse register(@RequestBody RegisterRequest userDTO) {
         RegisterResponse response = authService.register(userDTO);
-
-
         return response;
     }
 
+    @Operation(summary = "Verify email", description = "Verifies the registered email using the emailed one-time code")
+    @PostMapping("/verify-email")
+    public ResponseEntity<LoginResponse> verifyEmail(@RequestBody EmailVerificationRequest request) {
+        return ResponseEntity.ok(authService.verifyEmail(request.getEmail(), request.getOtp()));
+    }
+
+    @Operation(summary = "Resend verification code", description = "Sends a new email verification code after the resend cooldown")
+    @PostMapping("/resend-otp")
+    public ResponseEntity<?> resendOtp(@RequestBody ResendOtpRequest request) {
+        authService.resendVerificationOtp(request.getEmail());
+        return ResponseEntity.ok(java.util.Map.of(
+                "message", "If the account is pending verification, a code has been sent"));
+    }
 
 }

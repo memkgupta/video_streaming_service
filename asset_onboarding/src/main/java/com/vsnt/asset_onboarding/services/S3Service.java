@@ -6,6 +6,8 @@ import com.amazonaws.services.s3.model.*;
 import com.vsnt.asset_onboarding.config.Secrets;
 import com.vsnt.asset_onboarding.dtos.TranscodingJob;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.core.sync.RequestBody;
 
@@ -19,6 +21,8 @@ import java.util.Map;
 @Service
 
 public class S3Service {
+    private static final Logger log = LoggerFactory.getLogger(S3Service.class);
+
     private final AmazonS3 s3;
 
     public S3Service(AmazonS3 s3) {
@@ -30,6 +34,7 @@ public class S3Service {
         GeneratePresignedUrlRequest request = new GeneratePresignedUrlRequest(bucketName, key);
 
         URL url = s3.generatePresignedUrl(request);
+        log.debug("Generated presigned GET URL for {}/{}", bucketName, key);
         return url.toString();
     }
     public String startSingleUpload(String key , String fileType)
@@ -39,6 +44,8 @@ public class S3Service {
                .withMethod(HttpMethod.PUT)
                .withContentType(fileType);
        URL url = s3.generatePresignedUrl(request);
+       log.debug("Generated presigned PUT URL for {}/{} (contentType={})",
+               Secrets.AWS_BUCKET_NAME, key, fileType);
        return url.toString();
 
     }
@@ -46,12 +53,15 @@ public class S3Service {
 
         InitiateMultipartUploadRequest request = new InitiateMultipartUploadRequest(Secrets.AWS_BUCKET_NAME, key);
         InitiateMultipartUploadResult result = s3.initiateMultipartUpload(request);
+        log.info("Started multipart upload for {}/{} (uploadId={})",
+                Secrets.AWS_BUCKET_NAME, key, result.getUploadId());
         return result.getUploadId();
     }
     public String startMultiPartUpload(String key, String bucketName) {
 
         InitiateMultipartUploadRequest request = new InitiateMultipartUploadRequest(bucketName, key);
         InitiateMultipartUploadResult result = s3.initiateMultipartUpload(request);
+        log.info("Started multipart upload for {}/{} (uploadId={})", bucketName, key, result.getUploadId());
         return result.getUploadId();
     }
     public String getPreSignedURLForMultipartUploadChunk(String uploadId,int chunkNumber,String key) {
@@ -63,6 +73,8 @@ public class S3Service {
         request.addRequestParameter("uploadId", uploadId);
         request.addRequestParameter("partNumber", String.valueOf(chunkNumber));
         URL url = s3.generatePresignedUrl(request);
+        log.debug("Generated presigned chunk URL for {}/{} (uploadId={}, part={})",
+                Secrets.AWS_BUCKET_NAME, key, uploadId, chunkNumber);
         return url.toString();
     }
     public String getPreSignedURLForMultipartUploadChunk(String uploadId,int chunkNumber,String key , String bucketName) {
@@ -74,6 +86,8 @@ public class S3Service {
         request.addRequestParameter("uploadId", uploadId);
         request.addRequestParameter("partNumber", String.valueOf(chunkNumber));
         URL url = s3.generatePresignedUrl(request);
+        log.debug("Generated presigned chunk URL for {}/{} (uploadId={}, part={})",
+                bucketName, key, uploadId, chunkNumber);
         return url.toString();
     }
     public void completeMultipartUpload(String uploadId, Map<Integer,String> etagMap, String key)
@@ -90,11 +104,13 @@ public class S3Service {
             }
             request.setPartETags(partETags);
         s3.completeMultipartUpload(request);
-
+            log.info("Completed multipart upload for {}/{} (uploadId={}, parts={})",
+                    Secrets.AWS_BUCKET_NAME, key, uploadId, partETags.size());
 
         }
         catch (Exception e){
-            e.printStackTrace();
+            log.error("Failed to complete multipart upload for {}/{} (uploadId={}), upload may be unusable",
+                    Secrets.AWS_BUCKET_NAME, key, uploadId, e);
 
         }
 
@@ -117,6 +133,7 @@ public class S3Service {
                 inputStream,
                 metadata
         );
+        log.info("Uploaded {} bytes to {}/{}", body.length, bucketName, key);
 
        return Secrets.CDN_RESOURCE_URL+key;
     }

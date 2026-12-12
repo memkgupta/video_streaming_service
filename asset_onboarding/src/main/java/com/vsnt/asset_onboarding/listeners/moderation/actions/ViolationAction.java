@@ -6,6 +6,7 @@ import com.vsnt.asset_onboarding.entities.enums.MediaStatus;
 import com.vsnt.asset_onboarding.moderation.ModerationUpdateDTO;
 import com.vsnt.asset_onboarding.services.MediaService;
 import com.vsnt.asset_onboarding.services.ModerationKVService;
+import com.vsnt.common_lib.dtos.events.media.blocked.MediaBlockReason;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;
@@ -27,7 +28,9 @@ public class ViolationAction implements ModerationAction{
     long nc = moderationKVService.increment(dto.getJobId(),dto.getViolationCount());
     if(nc>THRESHOLD){
         //block the video
-        mediaService.blockMedia(UUID.fromString(dto.getJobId()),"Moderation violation");
+        media.setBlockReason(MediaBlockReason.MODERATION);
+        mediaService.blockMedia(UUID.fromString(dto.getJobId()), MediaBlockReason.MODERATION,
+                "Moderation violation");
         return MediaStatus.BLOCKED;
     }
     return media.getStatus();

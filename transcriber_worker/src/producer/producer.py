@@ -3,7 +3,7 @@ import logging
 
 from kafka import KafkaProducer
 
-from src.models.transcript import TranscriptEvent
+from src.models.transcript import TranscriptEvent, TranscriptionCompletedEvent
 from src.config import settings
 
 logger = logging.getLogger(__name__)
@@ -36,6 +36,27 @@ class TranscriptProducer:
                 "partition": metadata.partition,
                 "offset": metadata.offset,
                 "video_id": event.media_id
+            }
+        )
+
+    def publish_completed(self, event: TranscriptionCompletedEvent):
+        """Publish the caption bundle completion event consumed by asset-onboarding."""
+        future = self.producer.send(
+            settings.kafka_transcription_completed_topic,
+            key=event.media_id.encode("utf-8"),
+            value=event.model_dump()
+        )
+
+        metadata = future.get(timeout=10)
+
+        logger.info(
+            "Transcription completed event published",
+            extra={
+                "topic": metadata.topic,
+                "partition": metadata.partition,
+                "offset": metadata.offset,
+                "video_id": event.media_id,
+                "language": event.language,
             }
         )
 

@@ -1,9 +1,6 @@
 package com.vsnt.common_lib.dtos.events.transcription;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.PropertyNamingStrategies;
-import com.fasterxml.jackson.databind.annotation.JsonNaming;
-import lombok.ToString;
 
 public record TranscriptEvent(
         @JsonProperty("asset_id")
@@ -11,6 +8,9 @@ public record TranscriptEvent(
 
         @JsonProperty("media_id")
         String mediaId,
+
+        @JsonProperty("org_id")
+        String orgId,
 
         @JsonProperty("chunk_number")
         Integer chunkNumber,
@@ -22,5 +22,8 @@ public record TranscriptEvent(
         Double endTime,
 
         @JsonProperty("transcript")
-        String transcript
+        String transcript,
+
+        @JsonProperty("language")
+        String language
 ) {}

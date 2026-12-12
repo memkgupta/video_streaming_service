@@ -3,70 +3,56 @@ package com.q4labs.event_service.workers;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.q4labs.event_service.config.RabbitMQConstants;
 import com.q4labs.event_service.dtos.WebhookNotification;
-
 import com.q4labs.event_service.util.Hmac;
+import com.q4labs.event_service.util.WebhookPayloads;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestTemplate;
-import org.springframework.http.*;
 
 @Component
 public class WebhookWorker {
-    private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper;
-    private final Logger logger =  LoggerFactory.getLogger(WebhookWorker.class);
+    private final WebhookDeliveryClient deliveryClient;
+    private final Logger logger = LoggerFactory.getLogger(WebhookWorker.class);
 
-    public WebhookWorker(ObjectMapper objectMapper) {
+    public WebhookWorker(ObjectMapper objectMapper, WebhookDeliveryClient deliveryClient) {
         this.objectMapper = objectMapper;
-
-        this.restTemplate = new RestTemplate();
+        this.deliveryClient = deliveryClient;
     }
+
     @RabbitListener(
             queues = RabbitMQConstants.WEBHOOK_QUEUE,
             containerFactory = "rabbitListenerContainerFactory"
     )
     public void consume(WebhookNotification notification) {
-        try {
-            sendWebhook(notification);
-        } catch (Exception e) {
-           logger.error("Error while sending webhook notification", e);
-            throw new RuntimeException(e);
-        }
+        // Let failures propagate so the listener retry policy runs and the message
+        // is eventually dead-lettered instead of being silently dropped.
+        sendWebhook(notification);
+        logger.info("Webhook delivered for event {}", notification.getId());
     }
+
     private void sendWebhook(WebhookNotification notification) {
-        try{
-            String url = notification.getWebhookUrl();
-            if (url == null || url.isEmpty()) {
-                throw new IllegalArgumentException("Webhook URL is missing");
+        String eventId = notification.getId();
+        try {
+            String secret = notification.getSignatureSecret();
+            if (secret == null || secret.isBlank()) {
+                throw new IllegalArgumentException("Webhook signing secret is missing");
             }
-            // Prepare headers
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            //   add event type header
-            headers.add("X-Event-Type", notification.getEventType());
-            headers.add("X-Event-Id", notification.getId());
-            headers.add("X-Webhook-Signature", Hmac.generateHmac(objectMapper.writeValueAsString(notification.getData()),
-                   notification.getSignatureSecret()));
-            HttpEntity<Object> request =
-                    new HttpEntity<>(notification, headers);
-            ResponseEntity<String> response = restTemplate.exchange(
-                    url,
-                    HttpMethod.POST,
-                    request,
-                    String.class
-            );
-            if (!response.getStatusCode().is2xxSuccessful()) {
-                throw new RuntimeException(
-                        "Webhook failed with status: " + response.getStatusCode()
-                );
-            }
-            logger.info("Webhook sent successfully for event: " + notification.getId());
-        }
-        catch (Exception e){
-                logger.error("Webhook failed for event: " + notification.getId(), e);
+
+            // Serialize once so the signature covers the exact bytes sent on the wire.
+            String body = objectMapper.writeValueAsString(WebhookPayloads.from(notification));
+
+            String signature = Hmac.generateHmac(body, secret);
+            deliveryClient.post(notification.getWebhookUrl(), body, notification.getEventType(),
+                    eventId, signature);
+        } catch (Exception e) {
+            // HTTP client exceptions may contain the full URL, including query
+            // parameters. Keep callback URLs and response bodies out of logs.
+            logger.error("Webhook delivery failed for event {} ({})",
+                    eventId, e.getClass().getSimpleName());
+            throw new IllegalStateException("Webhook delivery failed for event " + eventId);
         }
     }
 }

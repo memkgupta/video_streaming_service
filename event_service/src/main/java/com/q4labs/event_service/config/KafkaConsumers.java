@@ -20,9 +20,12 @@ import com.vsnt.common_lib.dtos.events.media.MediaEvent;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Component
 public class KafkaConsumers {
+    private static final Logger logger = LoggerFactory.getLogger(KafkaConsumers.class);
 
     private final MediaEventHandlerFactory mediaFactory;
     private final AssetEventHandlerFactory assetFactory;
@@ -62,16 +65,18 @@ public class KafkaConsumers {
 
             if (handler != null) {
                 handler.handle(validatedEvent);
+            } else {
+                logger.warn("No handler registered for media event type {}", validatedEvent.getEventType());
             }
 
             ack.acknowledge();
+            logger.debug("Processed media event type {} for media {}", validatedEvent.getEventType(), validatedEvent.getMediaId());
 
         } catch (Exception e) {
-            System.err.println(" MEDIA EVENT FAILED: " + message);
-            e.printStackTrace();
-
-            // prevent infinite retry loop
-            ack.acknowledge();
+            logger.error("Failed to process media event; record will be retried", e);
+            // Let the container's error handler retry/recover the record. Do
+            // not commit its offset when deserialization or handling fails.
+            throw new IllegalStateException("Failed to process media event", e);
         }
     }
 
@@ -96,15 +101,16 @@ public class KafkaConsumers {
 
             if (handler != null) {
                 handler.handle(validatedEvent);
+            } else {
+                logger.warn("No handler registered for asset event type {}", validatedEvent.getEventType());
             }
 
             ack.acknowledge();
+            logger.debug("Processed asset event type {} for asset {}", validatedEvent.getEventType(), validatedEvent.getAssetId());
 
         } catch (Exception e) {
-            System.err.println(" ASSET EVENT FAILED: " + message);
-            e.printStackTrace();
-
-            ack.acknowledge();
+            logger.error("Failed to process asset event; record will be retried", e);
+            throw new IllegalStateException("Failed to process asset event", e);
         }
     }
 
@@ -129,15 +135,16 @@ public class KafkaConsumers {
 
             if (handler != null) {
                 handler.handle(validatedEvent);
+            } else {
+                logger.warn("No handler registered for live event type {}", validatedEvent.getEventType());
             }
 
             ack.acknowledge();
+            logger.debug("Processed live event type {} for media {}", validatedEvent.getEventType(), validatedEvent.getMediaId());
 
         } catch (Exception e) {
-            System.err.println(" LIVE EVENT FAILED: " + message);
-            e.printStackTrace();
-
-            ack.acknowledge();
+            logger.error("Failed to process live event; record will be retried", e);
+            throw new IllegalStateException("Failed to process live event", e);
         }
     }
 }

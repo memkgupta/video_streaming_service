@@ -88,6 +88,8 @@ public class SignedCookieDeliverySecurityConfig implements DeliverySecurityConfi
         else {
             HashMap<String,String> res = new HashMap<>();
             res.put("url",(String)content);
+            res.put("captionsUrl", media.getCaptionsUrl());
+            res.put("captionsSrtUrl", media.getCaptionsSrtUrl());
             return ResponseEntity.ok().body(res);
         }
     }

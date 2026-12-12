@@ -12,6 +12,8 @@ import com.vsnt.asset_onboarding.repositories.MediaRepository;
 import com.vsnt.asset_onboarding.services.KeyService;
 import com.vsnt.asset_onboarding.services.MediaService;
 import com.vsnt.asset_onboarding.services.S3Service;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.sql.Timestamp;
@@ -19,6 +21,8 @@ import java.util.UUID;
 
 @Component
 public class StaticVideoAssetCreation extends AssetCreationStrategy<FileMetaData> {
+    private static final Logger log = LoggerFactory.getLogger(StaticVideoAssetCreation.class);
+
     private final AssetRepository assetRepository;
     private final S3Service s3Service;
     private final MediaRepository mediaRepository;
@@ -35,6 +39,8 @@ public class StaticVideoAssetCreation extends AssetCreationStrategy<FileMetaData
         String fileUploadId = UUID.randomUUID().toString();
         String key = "uploads/"+media.getId()+"/video"+"/"+fileUploadId+".mp4";
         String uploadId = s3Service.startMultiPartUpload(key, Secrets.AWS_BUCKET_NAME);
+        log.info("Initiated multipart video upload for media {}: key={}, uploadId={}, file={}, sizeBytes={}",
+                media.getId(), key, uploadId, fileName, metadata.getFileSize());
         Asset asset = new Asset();
         asset.setFileUploadId(fileUploadId);
         asset.setFileName(fileName);
@@ -51,6 +57,7 @@ public class StaticVideoAssetCreation extends AssetCreationStrategy<FileMetaData
 
         media.setVideoAsset(asset);
         mediaRepository.save(media);
+        log.debug("Linked video asset {} to media {}", asset.getId(), media.getId());
 
         return asset;
     }

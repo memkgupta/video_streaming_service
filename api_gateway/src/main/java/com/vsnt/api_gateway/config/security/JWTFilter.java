@@ -1,6 +1,7 @@
 package com.vsnt.api_gateway.config.security;
 
 import com.vsnt.api_gateway.config.RouteValidator;
+import com.vsnt.api_gateway.utils.DeliveryJWTService;
 import com.vsnt.api_gateway.utils.JWTService;
 import io.jsonwebtoken.Claims;
 import org.slf4j.Logger;
@@ -26,10 +27,12 @@ public class JWTFilter implements WebFilter {
     private static final Logger log = LoggerFactory.getLogger(JWTFilter.class);
 
     private final JWTService jwtService;
+    private final DeliveryJWTService deliveryJWTService;
     private final RouteValidator routeValidator;
 
-    public JWTFilter(JWTService jwtService, RouteValidator routeValidator) {
+    public JWTFilter(JWTService jwtService, DeliveryJWTService deliveryJWTService, RouteValidator routeValidator) {
         this.jwtService = jwtService;
+        this.deliveryJWTService = deliveryJWTService;
         this.routeValidator = routeValidator;
     }
 
@@ -58,11 +61,8 @@ public class JWTFilter implements WebFilter {
                     log.info("Authentication found in SecurityContext");
 
                     if (authentication != null) {
-                        log.info(
-                                "Principal={}, Authenticated={}",
-                                authentication.getPrincipal(),
-                                authentication.isAuthenticated()
-                        );
+                        log.info("Authentication context present; authenticated={}",
+                                authentication.isAuthenticated());
                     }
 
                     if (authentication != null &&
@@ -130,7 +130,7 @@ public class JWTFilter implements WebFilter {
 
         try {
 
-            if (jwtService.isTokenExpired(token)) {
+            if (deliveryJWTService.isTokenExpired(token)) {
 
                 log.warn("X-ACCESS-TOKEN expired");
 
@@ -140,19 +140,18 @@ public class JWTFilter implements WebFilter {
                 return exchange.getResponse().setComplete();
             }
 
-            String assetId = jwtService.extractClaims(
+            String assetId = deliveryJWTService.extractClaims(
                     token,
                     claims -> claims.get("assetId", String.class)
             );
 
-            String userId = jwtService.extractClaims(
+            String userId = deliveryJWTService.extractClaims(
                     token,
                     Claims::getSubject
             );
 
             log.info("Access Token validated");
-            log.info("AssetId={}", assetId);
-            log.info("UserId={}", userId);
+            log.info("Delivery token identity claims validated");
 
             ServerHttpRequest mutatedRequest =
                     exchange.getRequest()
@@ -217,13 +216,10 @@ public class JWTFilter implements WebFilter {
 
         log.info("JWT token extracted");
 
-        return jwtService.validate(token)
+        return Mono.defer(() -> jwtService.validate(token))
                 .doOnSubscribe(s ->
                         log.info("Validating JWT"))
-                .doOnNext(user ->
-                        log.info(
-                                "JWT validated successfully for user={}",
-                                user.getUsername()))
+                .doOnNext(user -> log.info("JWT validated successfully"))
                 .flatMap(userDetails -> {
 
                     Authentication auth =
@@ -236,9 +232,9 @@ public class JWTFilter implements WebFilter {
                     ServerHttpRequest mutatedRequest =
                             exchange.getRequest()
                                     .mutate()
-                                    .header(
+                                    .headers(headers -> headers.set(
                                             "X-USER-ID",
-                                            userDetails.getUsername())
+                                            userDetails.getUsername()))
                                     .build();
 
                     ServerWebExchange mutatedExchange =

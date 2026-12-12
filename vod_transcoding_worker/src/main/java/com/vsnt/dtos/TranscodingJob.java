@@ -9,6 +9,7 @@ public class TranscodingJob  {
     private long duration;
     private String encryptionKey;
     private String assetId;
+    private String orgId;
 
     public long getDuration() {
         return duration;
@@ -57,6 +58,15 @@ public class TranscodingJob  {
     public void setAssetId(String assetId) {
         this.assetId = assetId;
     }
+
+    public String getOrgId() {
+        return orgId;
+    }
+
+    public void setOrgId(String orgId) {
+        this.orgId = orgId;
+    }
+
 
     @Override
     public String toString() {

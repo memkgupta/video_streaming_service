@@ -18,6 +18,7 @@ public class TranscodingJob  {
     private long size;
     private String encryptionKey;
     private String assetId;
+    private String orgId;
     private ModerationResult moderationResult;
     private List<AssetChunk> chunks;
 

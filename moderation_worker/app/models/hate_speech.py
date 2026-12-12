@@ -1,4 +1,5 @@
 import os
+import re
 import tempfile
 import subprocess
 from detoxify import Detoxify
@@ -44,6 +45,11 @@ class SpeechToText:
         except Exception:
             return ""
 class HateSpeechClassifier:
+    # A single slang token is a weak signal: it is enough to get a video
+    # FLAGGED for review, but it must not, on its own, cross the reject
+    # threshold (0.85+).
+    SLANG_SCORE = 0.65
+
     def __init__(self, device: str = "cpu"):
         # ML model
         self.model = Detoxify("original", device=device)
@@ -59,13 +65,18 @@ class HateSpeechClassifier:
         except Exception:
             self.hindi_slang = set()
 
+        # Whole-word matching. A naive `word in text` test also matched
+        # innocuous words that merely contain a slang fragment.
+        self._slang_patterns = [
+            re.compile(rf"(?<!\w){re.escape(word)}(?!\w)", re.IGNORECASE)
+            for word in self.hindi_slang
+        ]
+
 
     def _slang_score(self, text: str) -> float:
-        text_lower = text.lower()
-
-        for word in self.hindi_slang:
-            if word in text_lower:
-                return 0.85  # strong signal
+        for pattern in self._slang_patterns:
+            if pattern.search(text):
+                return self.SLANG_SCORE  # weak signal (flag, not reject)
 
         return 0.0
 

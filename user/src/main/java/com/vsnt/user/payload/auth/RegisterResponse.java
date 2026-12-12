@@ -9,4 +9,6 @@ public class RegisterResponse {
 
 private UserDTO user;
     private TokenResponse tokens;
+    private boolean emailVerificationRequired;
+    private String message;
 }

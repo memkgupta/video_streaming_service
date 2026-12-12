@@ -7,7 +7,8 @@ class TranscriptEventFactory:
     def create(
         job: TranscriptionJob,
         whisper_segments: list[Segment],
-        transcript_url: str | None = None
+        transcript_url: str | None = None,
+        language: str = "unknown"
     ) -> TranscriptEvent:
 
         transcript_parts = []
@@ -20,8 +21,10 @@ class TranscriptEventFactory:
         return TranscriptEvent(
             asset_id=job.asset_id,
             media_id=job.media_id,
+            org_id=job.org_id,
             chunk_number=job.chunk_number,
             start_time=job.start_time,
             end_time=job.end_time,
-            transcript=transcript
+            transcript=transcript,
+            language=language
         )

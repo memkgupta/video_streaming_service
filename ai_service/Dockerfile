@@ -12,5 +12,8 @@ RUN mvn clean package -DskipTests
 # runtime image
 FROM eclipse-temurin:17
 WORKDIR /app
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=build /app/ai_service/target/*.jar app.jar
 CMD ["java", "-jar", "app.jar"]

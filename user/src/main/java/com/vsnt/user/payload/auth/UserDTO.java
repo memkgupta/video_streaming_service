@@ -2,6 +2,7 @@ package com.vsnt.user.payload.auth;
 
 import com.vsnt.user.entities.User;
 import com.vsnt.user.interfaces.DTO;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
@@ -18,10 +19,12 @@ public class UserDTO implements DTO<User> {
     private String bio;
     private String avatar;
     private String channelId;
+    private boolean emailVerified;
 
     private Timestamp createdAt;
 
     @Override
+    @JsonIgnore
     public User getObject() {
         User user = new User();
         user.setId(id);
@@ -45,6 +48,7 @@ public class UserDTO implements DTO<User> {
                 ", bio='" + bio + '\'' +
                 ", avatar='" + avatar + '\'' +
                 ", channelId='" + channelId + '\'' +
+                ", emailVerified=" + emailVerified +
                 ", createdAt=" + createdAt +
                 '}';
     }

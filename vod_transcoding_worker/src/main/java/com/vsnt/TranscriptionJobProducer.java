@@ -18,7 +18,12 @@ public class TranscriptionJobProducer {
         this.queueName = queueName;
         this.objectMapper = new ObjectMapper();
     }
-    public void publish(TranscriptionJob job) throws Exception {
+    /**
+     * RabbitMQ channels are not thread-safe. Chunk watchers publish from a
+     * thread pool and the finalize message is published from the completion
+     * thread, so serialise access here.
+     */
+    public synchronized void publish(TranscriptionJob job) throws Exception {
 
         byte[] payload =
                 objectMapper.writeValueAsBytes(job);

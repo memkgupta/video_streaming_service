@@ -11,5 +11,7 @@ import lombok.*;
 public class MediaBlockedPayload {
     private String assetId;
     private AssetType assetType;
+    private MediaBlockReason blockReason;
     private Object details;
+    private String message;
 }

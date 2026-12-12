@@ -1,5 +1,6 @@
 package com.vsnt.asset_onboarding.entities;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -17,6 +18,7 @@ public class MediaAccessToken {
 @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
+    @Column(length = 1024)
     private String refreshToken;
     private Timestamp createdAt;
     private Long validity;

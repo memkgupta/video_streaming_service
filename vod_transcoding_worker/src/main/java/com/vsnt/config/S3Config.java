@@ -11,12 +11,10 @@ import com.amazonaws.services.s3.AmazonS3ClientBuilder;
 
 //import com.amazonaws.services;
 public class S3Config {
-    private String accessKey = System.getenv("AWS_ACCESS_KEY_ID");
-    private String secretKey = System.getenv("AWS_SECRET_ACCESS_KEY");
+    private final String accessKey = requiredEnvironmentVariable("AWS_ACCESS_KEY_ID");
+    private final String secretKey = requiredEnvironmentVariable("AWS_SECRET_ACCESS_KEY");
     private AmazonS3 client;
     public AmazonS3 getS3Client() {
-        System.out.println(accessKey);
-        System.out.println(secretKey);
         if(client == null) {
             AWSCredentials credentials = new BasicAWSCredentials(accessKey, secretKey);
             ClientConfiguration config = new ClientConfiguration();
@@ -28,6 +26,14 @@ public class S3Config {
         }
 
         return client;
+    }
+
+    private static String requiredEnvironmentVariable(String name) {
+        String value = System.getenv(name);
+        if (value == null || value.isBlank()) {
+            throw new IllegalStateException(name + " must be configured");
+        }
+        return value;
     }
 
 }
